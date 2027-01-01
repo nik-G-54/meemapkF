@@ -66,3 +66,8 @@ Phase 4A actual browser smoke screenshots with a synthetic silent video test pat
 <p><img src="docs/screenshots/phase4a-cover-web.png" width="245" alt="Choose a two-second MP4 cover frame"> <img src="docs/screenshots/phase4a-studio-web.png" width="245" alt="Editable artwork layers and undo/redo"></p>
 
 <img src="docs/screenshots/phase4a-video-card-web.png" width="320" alt="Protected video poster and measured duration">
+
+### Phase 4A repair (device feedback)
+Restart both updated clones. Check `curl http://localhost:5000/api/connect/info` returns `previewRevision: 2`. New MP4 drafts show an automatic local preview and duration; legacy feed previews are recovered with bounded protected server-side processing. Meme Studio's Select mode now exposes Smaller and Larger, and the dedicated GIFs tool includes offline stickers and a GIF Files picker.
+
+Optional online GIF search: create a beta API key at [GIPHY Developers](https://developers.giphy.com/dashboard/), add `EXPO_PUBLIC_GIPHY_API_KEY=your_beta_client_key` to the ignored frontend `.env`, and restart Expo. The key is a client-visible beta key, not a private secret; never commit it. The editor works without a key, and GIF photo exports are still images. No packages were added. Online search regression uses mocks; real provider access depends on your key/network.
