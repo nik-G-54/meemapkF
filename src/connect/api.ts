@@ -27,6 +27,9 @@ export const photoSource = (orgId: string, postId: string, token: string) => ({
   uri: API_BASE_URL + postPath(orgId, postId) + '/photo',
   headers: headers(token),
 });
+export const posterSource = (orgId:string,postId:string,token:string) => ({
+  uri: API_BASE_URL + postPath(orgId,postId) + '/poster', headers:headers(token),
+});
 export const privateVideoUrl = (orgId: string, postId: string) => API_BASE_URL + postPath(orgId,postId) + '/video';
 export const privateVideoSource = (orgId: string,postId: string,token: string) => ({
   uri: privateVideoUrl(orgId,postId), headers: headers(token), contentType: 'progressive' as const, useCaching:false,
@@ -41,7 +44,7 @@ export async function privateVideoBlob(orgId:string,postId:string,token:string,s
 export const connectApi = {
   info: async (signal?: AbortSignal) => {
     const {data} = await api.get<ApiInfo>('/info',{signal});
-    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 3 API.');
+    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 4A API.');
     return data;
   },
   login: async (email: string, password: string) => (await api.post<LoginResponse>('/auth/login',{email,password})).data,
@@ -54,6 +57,7 @@ export const connectApi = {
     if(draft.video){
       const video=draft.video,form=new FormData();
       form.append('caption',draft.caption);form.append('audience',draft.audience);
+      if(video.coverMs!==undefined)form.append('coverMs',String(video.coverMs));
       if(process.env.EXPO_OS==='web'){
         const file=video.file||await (await fetch(video.uri)).blob();
         form.append('video',file,video.name);

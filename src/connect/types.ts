@@ -7,9 +7,9 @@ export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number }
 export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event' | 'announcement' | 'video';
 export type Audience = 'organization' | 'cohort' | 'team';
 export interface Author { id: string; username: string }
-export interface Post { id: string; organizationId: string; author: Author; caption: string; type: PostType; audience: Audience; audienceGroup: string; hasImage: boolean; hasVideo: boolean; videoBytes: number; createdAt: string; likeCount: number; isLiked: boolean; commentCount: number }
+export interface Post { id: string; organizationId: string; author: Author; caption: string; type: PostType; audience: Audience; audienceGroup: string; hasImage: boolean; hasVideo: boolean; videoBytes: number; hasPoster?: boolean; videoDurationMs?: number; videoCoverMs?: number; createdAt: string; likeCount: number; isLiked: boolean; commentCount: number }
 export interface FeedPage { posts: Post[]; nextPage: number | null }
 export interface Comment { id: string; author: Author; text: string; createdAt: string }
 export interface PhotoDraft { uri: string; name: string; mimeType: string; file?: File }
-export interface VideoDraft extends PhotoDraft { bytes?: number; durationMs?: number }
+export interface VideoDraft extends PhotoDraft { bytes?: number; durationMs?: number; coverMs?: number }
 export interface PostDraft { caption: string; type: PostType; audience: Audience; photo?: PhotoDraft; video?: VideoDraft; onUploadProgress?: (percent: number | null) => void }
