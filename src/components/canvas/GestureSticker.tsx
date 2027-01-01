@@ -1,149 +1,50 @@
-import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-} from 'react-native-reanimated';
-import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
-import { TextStylePreset } from '../../constants/media';
-
-export interface CanvasOverlayItem {
-  id: string;
-  type: 'text' | 'emoji' | 'memeImg';
-  content: string;
-  style?: TextStylePreset;
-  initialX: number;
-  initialY: number;
-}
+import React,{useEffect} from 'react';
+import {StyleSheet,Text,View} from 'react-native';
+import {Gesture,GestureDetector} from 'react-native-gesture-handler';
+import Animated,{useAnimatedStyle,useSharedValue} from 'react-native-reanimated';
+import {scheduleOnRN} from 'react-native-worklets';
+import {Image} from 'expo-image';
+import Svg,{Circle,Path,Rect} from 'react-native-svg';
+import {layerName,type MovableLayer,type Transform} from './editor-model';
 
 interface Props {
-  item: CanvasOverlayItem;
-  isExporting: boolean;
-  onDelete: (id: string) => void;
+  item:MovableLayer;selected:boolean;disabled:boolean;canvasWidth:number;canvasHeight:number;
+  onSelect:(id:string)=>void;onTransform:(id:string,transform:Transform)=>void;
 }
-
-export const GestureSticker: React.FC<Props> = ({ item, isExporting, onDelete }) => {
-  const translateX = useSharedValue(item.initialX);
-  const translateY = useSharedValue(item.initialY);
-  const savedX = useSharedValue(item.initialX);
-  const savedY = useSharedValue(item.initialY);
-
-  const scale = useSharedValue(1);
-  const savedScale = useSharedValue(1);
-
-  const rotation = useSharedValue(0);
-  const savedRotation = useSharedValue(0);
-
-  const panGesture = Gesture.Pan()
-    .onUpdate((e) => {
-      translateX.value = savedX.value + e.translationX;
-      translateY.value = savedY.value + e.translationY;
-    })
-    .onEnd(() => {
-      savedX.value = translateX.value;
-      savedY.value = translateY.value;
-    });
-
-  const pinchGesture = Gesture.Pinch()
-    .onUpdate((e) => {
-      scale.value = Math.min(4, Math.max(0.4, savedScale.value * e.scale));
-    })
-    .onEnd(() => {
-      savedScale.value = scale.value;
-    });
-
-  const rotateGesture = Gesture.Rotation()
-    .onUpdate((e) => {
-      rotation.value = savedRotation.value + e.rotation;
-    })
-    .onEnd(() => {
-      savedRotation.value = rotation.value;
-    });
-
-  const composedGesture = Gesture.Simultaneous(panGesture, pinchGesture, rotateGesture);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: scale.value },
-      { rotateZ: `${rotation.value}rad` },
-    ],
-  }));
-
-  return (
-    <GestureDetector gesture={composedGesture}>
-      <Animated.View style={[styles.wrapper, animatedStyle]}>
-        {item.type === 'text' && item.style && (
-          <View style={[styles.textBadge, { backgroundColor: item.style.bg }]}>
-            <Text
-              style={[
-                styles.overlayText,
-                {
-                  color: item.style.color,
-                  textShadowColor: item.style.stroke ? '#000' : 'transparent',
-                  textShadowOffset: { width: 1.5, height: 1.5 },
-                  textShadowRadius: 2,
-                },
-              ]}
-            >
-              {item.content}
-            </Text>
-          </View>
-        )}
-
-        {item.type === 'emoji' && (
-          <Text style={styles.emojiText}>{item.content}</Text>
-        )}
-
-        {item.type === 'memeImg' && (
-          <Image source={{ uri: item.content }} style={styles.memeImg} contentFit="contain" />
-        )}
-
-        {!isExporting && (
-          <TouchableOpacity style={styles.deleteBtn} onPress={() => onDelete(item.id)}>
-            <Ionicons name="close" size={12} color="#fff" />
-          </TouchableOpacity>
-        )}
-      </Animated.View>
-    </GestureDetector>
-  );
-};
-
-const styles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    padding: 6,
-  },
-  textBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  overlayText: {
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  emojiText: {
-    fontSize: 46,
-  },
-  memeImg: {
-    width: 84,
-    height: 84,
-  },
-  deleteBtn: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#FF3B30',
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+export function GestureSticker({item,selected,disabled,canvasWidth,canvasHeight,onSelect,onTransform}:Props){
+  const {x,y,scale,rotation}=item.transform,id=item.id;
+  const tx=useSharedValue(x),ty=useSharedValue(y),zoom=useSharedValue(scale),angle=useSharedValue(rotation);
+  const startX=useSharedValue(x),startY=useSharedValue(y),startZoom=useSharedValue(scale),startAngle=useSharedValue(rotation);
+  const active=useSharedValue(0),panning=useSharedValue(false),pinching=useSharedValue(false),rotating=useSharedValue(false);
+  useEffect(()=>{tx.set(x);ty.set(y);zoom.set(scale);angle.set(rotation);},[x,y,scale,rotation,tx,ty,zoom,angle]);
+  const finish=()=>{
+    'worklet';
+    active.set(Math.max(0,active.get()-1));
+    if(active.get()===0)scheduleOnRN(onTransform,id,{x:tx.get(),y:ty.get(),scale:zoom.get(),rotation:angle.get()});
+  };
+  const pan=Gesture.Pan().enabled(!disabled).averageTouches(true)
+    .onStart(()=>{panning.set(true);active.set(active.get()+1);startX.set(tx.get());startY.set(ty.get());scheduleOnRN(onSelect,id);})
+    .onUpdate(e=>{tx.set(Math.max(0,Math.min(canvasWidth-32,startX.get()+e.translationX)));ty.set(Math.max(0,Math.min(canvasHeight-32,startY.get()+e.translationY)));})
+    .onFinalize(()=>{if(panning.get()){panning.set(false);finish();}});
+  const pinch=Gesture.Pinch().enabled(!disabled)
+    .onStart(()=>{pinching.set(true);active.set(active.get()+1);startZoom.set(zoom.get());scheduleOnRN(onSelect,id);})
+    .onUpdate(e=>zoom.set(Math.max(0.35,Math.min(4,startZoom.get()*e.scale))))
+    .onFinalize(()=>{if(pinching.get()){pinching.set(false);finish();}});
+  const rotate=Gesture.Rotation().enabled(!disabled)
+    .onStart(()=>{rotating.set(true);active.set(active.get()+1);startAngle.set(angle.get());scheduleOnRN(onSelect,id);})
+    .onUpdate(e=>angle.set(startAngle.get()+e.rotation))
+    .onFinalize(()=>{if(rotating.get()){rotating.set(false);finish();}});
+  const tap=Gesture.Tap().enabled(!disabled).onEnd((_e,success)=>{if(success)scheduleOnRN(onSelect,id);});
+  const gesture=Gesture.Simultaneous(pan,pinch,rotate,tap);
+  const animated=useAnimatedStyle(()=>({transform:[{translateX:tx.get()},{translateY:ty.get()},{scale:zoom.get()},{rotateZ:angle.get()+'rad'}]}));
+  return <GestureDetector gesture={gesture}>
+    <Animated.View accessibilityLabel={'Canvas layer '+layerName(item)} style={[styles.wrapper,animated]}>
+      {item.type==='text'?<View style={[styles.badge,{backgroundColor:item.style.bg}]}><Text style={[styles.text,{color:item.style.color,textShadowColor:item.style.stroke?'#000':'transparent'}]}>{item.content}</Text></View>:null}
+      {item.type==='emoji'?<Text style={styles.emoji}>{item.content}</Text>:null}
+      {item.type==='image'?<Image source={{uri:item.content}} autoplay contentFit="contain" style={styles.image}/>:null}
+      {item.type==='shape'?<Svg width={90} height={80} viewBox="0 0 90 80">{item.shape==='rect'?<Rect x={4} y={4} width={82} height={72} rx={4} stroke={item.color} strokeWidth={4} fill="none"/>:item.shape==='circle'?<Circle cx={45} cy={40} r={35} stroke={item.color} fill="none" strokeWidth={4}/>:<Path d="M5 72 L80 8 M50 8 L80 8 L80 38" stroke={item.color} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none"/>}</Svg>:null}
+      {selected&&!disabled?<View pointerEvents="none" style={styles.selection}/>:null}
+    </Animated.View>
+  </GestureDetector>;
+}
+const styles=StyleSheet.create({wrapper:{position:'absolute',left:0,top:0,padding:5,maxWidth:240,minWidth:34,minHeight:34},selection:{...StyleSheet.absoluteFill,borderColor:'#B6F8E0',borderWidth:1.5,borderStyle:'dashed',borderRadius:7},badge:{paddingHorizontal:9,paddingVertical:5,borderRadius:8},text:{fontSize:22,fontWeight:'900',textShadowOffset:{width:1.5,height:1.5},textShadowRadius:2},emoji:{fontSize:45},image:{width:96,height:96}});
