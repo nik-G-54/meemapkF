@@ -27,18 +27,41 @@ export const photoSource = (orgId: string, postId: string, token: string) => ({
   uri: API_BASE_URL + postPath(orgId, postId) + '/photo',
   headers: headers(token),
 });
+export const privateVideoUrl = (orgId: string, postId: string) => API_BASE_URL + postPath(orgId,postId) + '/video';
+export const privateVideoSource = (orgId: string,postId: string,token: string) => ({
+  uri: privateVideoUrl(orgId,postId), headers: headers(token), contentType: 'progressive' as const, useCaching:false,
+});
+// Browsers cannot add Authorization headers to a native <video> URL; fetch the
+// capped MP4 into an ephemeral Blob instead. No query-string tokens or disk cache.
+export async function privateVideoBlob(orgId:string,postId:string,token:string,signal:AbortSignal) {
+  const response=await fetch(privateVideoUrl(orgId,postId),{headers:headers(token),signal,cache:'no-store'});
+  if(!response.ok)throw new ApiError('Video unavailable ('+response.status+').',response.status);
+  return response.blob();
+}
 export const connectApi = {
   info: async (signal?: AbortSignal) => {
     const {data} = await api.get<ApiInfo>('/info',{signal});
-    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 2 API.');
+    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 3 API.');
     return data;
   },
   login: async (email: string, password: string) => (await api.post<LoginResponse>('/auth/login',{email,password})).data,
   me: async (token: string, signal?: AbortSignal) => (await api.get<Session>('/auth/me',{headers:headers(token),signal})).data,
   username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,
   feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data,
+  post: async (token:string,orgId:string,postId:string,signal?:AbortSignal) => (await api.get<{post:Post}>(postPath(orgId,postId),{headers:headers(token),signal})).data.post,
   create: async (token: string, orgId: string, draft: PostDraft) => {
     const values = {caption:draft.caption,type:draft.type,audience:draft.audience};
+    if(draft.video){
+      const video=draft.video,form=new FormData();
+      form.append('caption',draft.caption);form.append('audience',draft.audience);
+      if(process.env.EXPO_OS==='web'){
+        const file=video.file||await (await fetch(video.uri)).blob();
+        form.append('video',file,video.name);
+      }else form.append('video',{uri:video.uri,name:video.name,type:video.mimeType} as unknown as Blob);
+      const config={headers:process.env.EXPO_OS==='web'?headers(token):{...headers(token),'Content-Type':'multipart/form-data'},timeout:120000,
+        onUploadProgress:({loaded,total}:{loaded:number;total?:number})=>draft.onUploadProgress?.(total&&total>0?Math.min(100,Math.round(loaded/total*100)):null)};
+      return (await api.post<{post:Post}>(orgPath(orgId)+'/posts/video',form,config)).data.post;
+    }
     if (!draft.photo) return (await api.post<{post:Post}>(orgPath(orgId)+'/posts',values,{headers:headers(token)})).data.post;
     const form = new FormData();
     Object.entries(values).forEach(([key,value])=>form.append(key,value));

@@ -23,6 +23,7 @@ function Navigation(){
     </Stack.Protected>
     <Stack.Protected guard={status==='authenticated'}>
       <Stack.Screen name="(tabs)" options={{headerShown:false}}/>
+      <Stack.Screen name="video" options={{title:'Private video'}}/>
       <Stack.Screen name="comments" options={{title:'Discussion',presentation:'modal'}}/>
     </Stack.Protected>
   </Stack>;
