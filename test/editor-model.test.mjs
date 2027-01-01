@@ -30,3 +30,16 @@ test('no-op edits do not create artificial history entries',()=>{
   assert.equal(deleteLayer(h,'missing'),h);
   assert.equal(moveLayer(h,'emoji','front'),h);
 });
+
+test('explicit size steps preserve position/rotation and are undoable with safe bounds',async()=>{
+  const {resizeLayer,MIN_LAYER_SCALE,MAX_LAYER_SCALE}=await import('../src/components/canvas/editor-model.ts');
+  let h=addLayer(initialHistory(),emoji);
+  h=resizeLayer(h,'emoji',.2);assert.equal(h.present.layers[0].transform.scale,1.2);
+  h=resizeLayer(h,'emoji',.2);assert.equal(h.present.layers[0].transform.scale,1.4);
+  assert.equal(h.present.layers[0].transform.x,emoji.transform.x);
+  assert.equal(undo(h).present.layers[0].transform.scale,1.2);
+  h=resizeLayer(h,'emoji',-99);assert.equal(h.present.layers[0].transform.scale,MIN_LAYER_SCALE);
+  h=resizeLayer(h,'emoji',99);assert.equal(h.present.layers[0].transform.scale,MAX_LAYER_SCALE);
+  assert.equal(resizeLayer(h,'emoji',.2),h);
+  assert.equal(resizeLayer(h,'emoji',NaN),h);
+});

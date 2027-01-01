@@ -5,7 +5,8 @@ import Animated,{useAnimatedStyle,useSharedValue} from 'react-native-reanimated'
 import {scheduleOnRN} from 'react-native-worklets';
 import {Image} from 'expo-image';
 import Svg,{Circle,Path,Rect} from 'react-native-svg';
-import {layerName,type MovableLayer,type Transform} from './editor-model';
+import {layerName,MIN_LAYER_SCALE,MAX_LAYER_SCALE,type MovableLayer,type Transform} from './editor-model';
+import {gifSource} from './gif-stickers';
 
 interface Props {
   item:MovableLayer;selected:boolean;disabled:boolean;canvasWidth:number;canvasHeight:number;
@@ -28,7 +29,7 @@ export function GestureSticker({item,selected,disabled,canvasWidth,canvasHeight,
     .onFinalize(()=>{if(panning.get()){panning.set(false);finish();}});
   const pinch=Gesture.Pinch().enabled(!disabled)
     .onStart(()=>{pinching.set(true);active.set(active.get()+1);startZoom.set(zoom.get());scheduleOnRN(onSelect,id);})
-    .onUpdate(e=>zoom.set(Math.max(0.35,Math.min(4,startZoom.get()*e.scale))))
+    .onUpdate(e=>zoom.set(Math.max(MIN_LAYER_SCALE,Math.min(MAX_LAYER_SCALE,startZoom.get()*e.scale))))
     .onFinalize(()=>{if(pinching.get()){pinching.set(false);finish();}});
   const rotate=Gesture.Rotation().enabled(!disabled)
     .onStart(()=>{rotating.set(true);active.set(active.get()+1);startAngle.set(angle.get());scheduleOnRN(onSelect,id);})
@@ -41,10 +42,10 @@ export function GestureSticker({item,selected,disabled,canvasWidth,canvasHeight,
     <Animated.View accessibilityLabel={'Canvas layer '+layerName(item)} style={[styles.wrapper,animated]}>
       {item.type==='text'?<View style={[styles.badge,{backgroundColor:item.style.bg}]}><Text style={[styles.text,{color:item.style.color,textShadowColor:item.style.stroke?'#000':'transparent'}]}>{item.content}</Text></View>:null}
       {item.type==='emoji'?<Text style={styles.emoji}>{item.content}</Text>:null}
-      {item.type==='image'?<Image source={{uri:item.content}} autoplay contentFit="contain" style={styles.image}/>:null}
+      {item.type==='image'||item.type==='gif'?<Image source={item.type==='gif'?gifSource(item.content):{uri:item.content}} autoplay cachePolicy={item.type==='gif'&&item.content.startsWith('https://')?'none':'disk'} contentFit="contain" style={styles.image}/>:null}
       {item.type==='shape'?<Svg width={90} height={80} viewBox="0 0 90 80">{item.shape==='rect'?<Rect x={4} y={4} width={82} height={72} rx={4} stroke={item.color} strokeWidth={4} fill="none"/>:item.shape==='circle'?<Circle cx={45} cy={40} r={35} stroke={item.color} fill="none" strokeWidth={4}/>:<Path d="M5 72 L80 8 M50 8 L80 8 L80 38" stroke={item.color} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none"/>}</Svg>:null}
       {selected&&!disabled?<View pointerEvents="none" style={styles.selection}/>:null}
     </Animated.View>
   </GestureDetector>;
 }
-const styles=StyleSheet.create({wrapper:{position:'absolute',left:0,top:0,padding:5,maxWidth:240,minWidth:34,minHeight:34},selection:{...StyleSheet.absoluteFill,borderColor:'#B6F8E0',borderWidth:1.5,borderStyle:'dashed',borderRadius:7},badge:{paddingHorizontal:9,paddingVertical:5,borderRadius:8},text:{fontSize:22,fontWeight:'900',textShadowOffset:{width:1.5,height:1.5},textShadowRadius:2},emoji:{fontSize:45},image:{width:96,height:96}});
+const styles=StyleSheet.create({wrapper:{position:'absolute',left:0,top:0,padding:5,maxWidth:240,minWidth:64,minHeight:64,alignItems:'center',justifyContent:'center'},selection:{...StyleSheet.absoluteFill,borderColor:'#B6F8E0',borderWidth:1.5,borderStyle:'dashed',borderRadius:7},badge:{paddingHorizontal:9,paddingVertical:5,borderRadius:8},text:{fontSize:22,fontWeight:'900',textShadowOffset:{width:1.5,height:1.5},textShadowRadius:2},emoji:{fontSize:45},image:{width:96,height:96}});
