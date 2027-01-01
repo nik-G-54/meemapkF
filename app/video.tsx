@@ -7,7 +7,7 @@ import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import { useSession } from '../src/connect/session-store';
 import { connectApi,displayError,privateVideoBlob,privateVideoSource } from '../src/connect/api';
 import { colors,font,radius,space } from '../src/connect/theme';
-import { formatMediaSize } from '../src/connect/media';
+import { formatMediaSize,formatMeasuredDuration } from '../src/connect/media';
 import { audienceLabel } from '../src/connect/audience';
 import { Button,Loading,Notice } from '../src/components/connect/ui';
 
@@ -25,7 +25,7 @@ export default function VideoScreen(){
   if(post.isError||!post.data)return <Notice title="Video unavailable" detail={displayError(post.error)} onRetry={()=>void post.refetch()}/>;
   if(!post.data.hasVideo)return <Notice title="No video on this post"/>;
   return <ScrollView contentContainerStyle={styles.screen}>
-    <View style={styles.metadata}><Text style={styles.title}>{post.data.author.username}</Text><Text style={styles.meta}>{audienceLabel(post.data.audience,post.data.audienceGroup)} · {formatMediaSize(post.data.videoBytes)}</Text></View>
+    <View style={styles.metadata}><Text style={styles.title}>{post.data.author.username}</Text><Text style={styles.meta}>{audienceLabel(post.data.audience,post.data.audienceGroup)} · {formatMediaSize(post.data.videoBytes)}{formatMeasuredDuration(post.data.videoDurationMs)?' · '+formatMeasuredDuration(post.data.videoDurationMs):''}</Text></View>
     <AuthorizedPlayer key={epoch+':'+orgId+':'+postId} token={token} orgId={orgId} postId={postId}/>
     {post.data.caption?<Text selectable style={styles.caption}>{post.data.caption}</Text>:null}
   </ScrollView>;
@@ -54,6 +54,8 @@ function AuthorizedPlayer({token,orgId,postId}:{token:string;orgId:string;postId
 function Player({source,onRetry}:{source:VideoSource;onRetry:()=>void}){
   const player=useVideoPlayer(source,p=>{p.loop=false;});
   const {status}=useEvent(player,'statusChange',{status:player.status});
+  const load=useEvent(player,'sourceLoad');
+  const duration=formatMeasuredDuration(Math.round((load?.duration||player.duration||0)*1000));
   const {isPlaying}=useEvent(player,'playingChange',{isPlaying:player.playing});
   // Do not play in the feed or continue playback behind navigation/background.
   useFocusEffect(useCallback(()=>()=>{try{player.pause();}catch{/* The player may already be released during unmount. */}},[player]));
@@ -64,7 +66,7 @@ function Player({source,onRetry}:{source:VideoSource;onRetry:()=>void}){
   return <View style={styles.playerCard}>
     <VideoView player={player} style={styles.player} nativeControls contentFit="contain" fullscreenOptions={{enable:true}}/>
     {status==='error'?<Notice title="Could not play video" detail="Check the connection or choose a compatible MP4 (H.264 recommended)." onRetry={onRetry}/>:status==='loading'?<Loading label="Buffering video…"/>:
-    <View style={styles.controls}><Button title={isPlaying?'Pause video':'Play video'} disabled={status!=='readyToPlay'} onPress={()=>isPlaying?player.pause():player.play()}/></View>}
+    <View style={styles.controls}>{duration?<Text style={styles.meta}>Duration · {duration}</Text>:null}<Button title={isPlaying?'Pause video':'Play video'} disabled={status!=='readyToPlay'} onPress={()=>isPlaying?player.pause():player.play()}/></View>}
   </View>;
 }
 const styles=StyleSheet.create({screen:{padding:space.lg,gap:space.lg,backgroundColor:colors.bg},metadata:{gap:space.xs},title:{fontSize:font.title,color:colors.ink,fontWeight:'800'},meta:{fontSize:font.small,color:colors.muted},playerCard:{borderRadius:radius.lg,overflow:'hidden',backgroundColor:colors.surface},player:{width:'100%',aspectRatio:16/9,backgroundColor:'#102322'},controls:{padding:space.md},caption:{fontSize:font.body,color:colors.ink,lineHeight:24}});

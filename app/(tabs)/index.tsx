@@ -4,7 +4,7 @@ import { FlashList } from '@shopify/flash-list';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { API_BASE_URL, connectApi, displayError } from '../../src/connect/api';
+import { API_BASE_URL, connectApi, displayError,previewBackendReady,previewBackendWarning } from '../../src/connect/api';
 import { useActiveMembership, useSession } from '../../src/connect/session-store';
 import { useFeed,useLike } from '../../src/connect/queries';
 import { colors,font,radius,space } from '../../src/connect/theme';
@@ -20,6 +20,7 @@ export default function FeedScreen(){
   const header=<View style={styles.header}>
     <View style={styles.workspace}><View style={styles.workspaceMark}><MaterialIcons name="groups" size={30} color={colors.white}/></View><View style={{flex:1,gap:space.xs}}><Text style={styles.workspaceName}>{membership.organization.name}</Text><Text style={styles.workspaceMeta}>{membership.team||'Member'}{membership.cohort?' · Class of '+membership.cohort:''}</Text></View><Chip label="Private" icon="lock-outline"/></View>
     {info.data?.demo?<View style={styles.demo}><MaterialIcons name="science" size={16} color={colors.primaryDark}/><Text style={styles.demoText}>Interview demo · fictional data · resets on restart</Text></View>:null}
+    {info.data&&!previewBackendReady(info.data)?<InlineError message={previewBackendWarning}/>:null}
     <Pressable accessibilityRole="button" onPress={()=>router.navigate('/(tabs)/create')} style={({pressed})=>[styles.composer,{opacity:pressed?0.75:1}]}><Avatar name={user.username}/><Text style={styles.composerText}>Share an update, {user.username.split(' ')[0]}…</Text><MaterialIcons name="add-photo-alternate" size={24} color={colors.primary}/></Pressable>
     <View style={styles.section}><Text style={styles.sectionTitle}>Community feed</Text><Text style={styles.sectionMeta}>Latest first</Text></View>
     {feed.error&&feed.data?<InlineError message={'Could not refresh: '+displayError(feed.error)}/>:null}

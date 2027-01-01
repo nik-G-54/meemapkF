@@ -1,10 +1,11 @@
-import React,{useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useState} from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { VideoCoverPicker } from '../../src/components/connect/video-cover-picker';
+import { DraftVideoPreview } from '../../src/components/connect/draft-video-preview';
 import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
 import { useActiveMembership, useSession } from '../../src/connect/session-store';
 import { useCreatePost } from '../../src/connect/queries';
@@ -26,6 +27,9 @@ function CreateDraft({membership}:{membership:Membership}){
   const selected=audiences.find(value=>value.value===audience);
   const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>('text'),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[coverPicker,setCoverPicker]=useState(false),[error,setError]=useState('');
   const videoUri=video?.uri;
+  const updateVideoDuration=useCallback((uri:string,durationMs:number)=>{
+    setVideo(current=>current&&current.uri===uri&&current.durationMs!==durationMs?{...current,durationMs}:current);
+  },[setVideo]);
   useEffect(()=>()=>{if(process.env.EXPO_OS==='web'&&videoUri?.startsWith('blob:'))URL.revokeObjectURL(videoUri);},[videoUri]);
   const choosePhoto=async()=>{
     setError('');
@@ -87,6 +91,7 @@ function CreateDraft({membership}:{membership:Membership}){
       <Text style={styles.muted}>MP4{video.bytes?' · '+formatMediaSize(video.bytes):''}{video.durationMs?' · '+Math.max(1,Math.round(video.durationMs/1000))+' s':''} · Private upload</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Remove video" disabled={mutation.isPending} onPress={()=>{setVideo(undefined);setType('text');}}><MaterialIcons name="close" size={24} color={colors.muted}/></Pressable>
     </View>:null}
+    {video&&!coverPicker?<DraftVideoPreview key={video.uri+':'+String(video.coverMs)} video={video} onDuration={updateVideoDuration}/>:null}
     {video?<Pressable accessibilityRole="button" accessibilityLabel="Choose cover" onPress={()=>setCoverPicker(true)} disabled={mutation.isPending} style={styles.tool}><MaterialIcons name="image" size={22} color={colors.primary}/><Text style={styles.toolText}>Choose cover · {video.coverMs===undefined?'Automatic':formatVideoDuration(video.coverMs)}</Text></Pressable>:null}
     {video&&coverPicker?<VideoCoverPicker key={video.uri} video={video} onClose={()=>setCoverPicker(false)} onSelect={coverMs=>{setVideo(current=>current?{...current,coverMs}:current);setCoverPicker(false);}}/>:null}
     <View style={styles.tools}><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>void choosePhoto()} style={styles.tool}><MaterialIcons name="add-photo-alternate" size={25} color={colors.primary}/><Text style={styles.toolText}>Add photo</Text></Pressable><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>setStudio(true)} style={styles.tool}><MaterialIcons name="draw" size={25} color={colors.primary}/><Text style={styles.toolText}>Meme Studio</Text></Pressable></View>

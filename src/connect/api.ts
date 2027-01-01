@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { create, isAxiosError } from 'axios';
-import { Account, ApiInfo, Comment, FeedPage, LoginResponse, Post, PostDraft, Session } from './types';
+import { Account, ApiInfo, Comment, FeedPage, LoginResponse, Post, PostDraft, Session, VideoPreviewMetadata } from './types';
 
 const hostUri = Constants.expoConfig?.hostUri;
 const host = hostUri?.replace(/^https?:\/\//,'').split(':')[0];
@@ -41,6 +41,8 @@ export async function privateVideoBlob(orgId:string,postId:string,token:string,s
   if(!response.ok)throw new ApiError('Video unavailable ('+response.status+').',response.status);
   return response.blob();
 }
+export const previewBackendReady=(info:ApiInfo)=>info.phase>=4&&(info.previewRevision??0)>=2;
+export const previewBackendWarning='Video preview backend is outdated. Pull Phase 4A on the laptop, stop the old server, then restart npm run demo.';
 export const connectApi = {
   info: async (signal?: AbortSignal) => {
     const {data} = await api.get<ApiInfo>('/info',{signal});
@@ -52,9 +54,15 @@ export const connectApi = {
   username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,
   feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data,
   post: async (token:string,orgId:string,postId:string,signal?:AbortSignal) => (await api.get<{post:Post}>(postPath(orgId,postId),{headers:headers(token),signal})).data.post,
+  videoPreview: async (token:string,orgId:string,postId:string,signal?:AbortSignal)=>
+    (await api.get<VideoPreviewMetadata>(postPath(orgId,postId)+'/preview',{headers:headers(token),signal,timeout:45000})).data,
   create: async (token: string, orgId: string, draft: PostDraft) => {
     const values = {caption:draft.caption,type:draft.type,audience:draft.audience};
     if(draft.video){
+      // Phase 3 accepted videos without measured metadata. Reject stale server
+      // before publishing rather than creating a post with no cover/duration.
+      const info=await connectApi.info();
+      if(!previewBackendReady(info))throw new ApiError(previewBackendWarning,409);
       const video=draft.video,form=new FormData();
       form.append('caption',draft.caption);form.append('audience',draft.audience);
       if(video.coverMs!==undefined)form.append('coverMs',String(video.coverMs));

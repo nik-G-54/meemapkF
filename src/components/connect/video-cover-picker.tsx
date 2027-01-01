@@ -5,7 +5,7 @@ import Slider from '@react-native-community/slider';
 import { useEvent } from 'expo';
 import { useVideoPlayer,VideoView,type VideoPlayer } from 'expo-video';
 import { VideoDraft } from '../../connect/types';
-import { formatVideoDuration } from '../../connect/media';
+import { formatVideoDuration,formatMeasuredDuration,hasMeasuredDuration } from '../../connect/media';
 import { colors,font,radius,space } from '../../connect/theme';
 import { Button,InlineError } from './ui';
 
@@ -15,8 +15,10 @@ function seekFrame(player:VideoPlayer,ms:number){player.currentTime=ms/1000;}
 export function VideoCoverPicker({video,onClose,onSelect}:{video:VideoDraft;onClose:()=>void;onSelect:(ms?:number)=>void}){
   const player=useVideoPlayer(video.uri,p=>{p.muted=true;p.loop=false;});
   const {status}=useEvent(player,'statusChange',{status:player.status});
+  const loaded=useEvent(player,'sourceLoad');
   const [position,setPosition]=useState(video.coverMs??0);
-  const durationMs=status==='readyToPlay'&&Number.isFinite(player.duration)&&player.duration>0?Math.round(player.duration*1000):video.durationMs||0;
+  const measured=Math.round((loaded?.duration||player.duration||0)*1000);
+  const durationMs=hasMeasuredDuration(measured)?measured:video.durationMs||0;
   const maxPosition=Math.max(0,durationMs-250);
   const current=Math.min(position,maxPosition);
   useEffect(()=>{if(status==='readyToPlay'&&video.coverMs!==undefined)seekFrame(player,video.coverMs);},[player,status,video.coverMs]);
@@ -28,7 +30,7 @@ export function VideoCoverPicker({video,onClose,onSelect}:{video:VideoDraft;onCl
       <Text style={styles.help}>Choose a frame that represents your video. Only your selected audience can see the cover.</Text>
       <VideoView player={player} style={styles.video} nativeControls={false} contentFit="contain"/>
       {status==='error'?<InlineError message="This video could not be previewed. Try another clip or use an automatic cover."/>:null}
-      <Text style={styles.timestamp}>{timestamp} / {formatVideoDuration(durationMs)}</Text>
+      <Text style={styles.timestamp}>{timestamp} / {formatMeasuredDuration(durationMs)||'Measuring…'}</Text>
       <Slider accessibilityLabel="Cover frame timestamp" minimumValue={0} maximumValue={Math.max(1,maxPosition)} value={current} step={Math.min(100,Math.max(1,maxPosition))} disabled={status!=='readyToPlay'||maxPosition===0} onValueChange={setPosition} onSlidingComplete={seek} minimumTrackTintColor={colors.primary} maximumTrackTintColor={colors.border} thumbTintColor={colors.primary}/>
       <View style={styles.stepRow}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous half second" disabled={status!=='readyToPlay'||current<=0} onPress={()=>seek(current-500)} style={styles.step}><Text style={styles.link}>− 0.5 s</Text></Pressable>
