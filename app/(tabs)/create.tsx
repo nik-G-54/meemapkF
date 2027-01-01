@@ -4,12 +4,13 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
+import { VideoCoverPicker } from '../../src/components/connect/video-cover-picker';
 import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
 import { useActiveMembership, useSession } from '../../src/connect/session-store';
 import { useCreatePost } from '../../src/connect/queries';
 import { Audience, Membership, PhotoDraft, PostType, VideoDraft } from '../../src/connect/types';
 import { displayError } from '../../src/connect/api';
-import { formatMediaSize } from '../../src/connect/media';
+import { formatMediaSize,formatVideoDuration } from '../../src/connect/media';
 import { audienceChoices } from '../../src/connect/audience';
 import { colors,font,radius,space } from '../../src/connect/theme';
 import { Button, Chip, InlineError } from '../../src/components/connect/ui';
@@ -23,7 +24,7 @@ function CreateDraft({membership}:{membership:Membership}){
   const [audience,setAudience]=useState<Audience>('organization');
   const audiences=audienceChoices(membership);
   const selected=audiences.find(value=>value.value===audience);
-  const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>('text'),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[error,setError]=useState('');
+  const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>('text'),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[coverPicker,setCoverPicker]=useState(false),[error,setError]=useState('');
   const videoUri=video?.uri;
   useEffect(()=>()=>{if(process.env.EXPO_OS==='web'&&videoUri?.startsWith('blob:'))URL.revokeObjectURL(videoUri);},[videoUri]);
   const choosePhoto=async()=>{
@@ -86,10 +87,12 @@ function CreateDraft({membership}:{membership:Membership}){
       <Text style={styles.muted}>MP4{video.bytes?' · '+formatMediaSize(video.bytes):''}{video.durationMs?' · '+Math.max(1,Math.round(video.durationMs/1000))+' s':''} · Private upload</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Remove video" disabled={mutation.isPending} onPress={()=>{setVideo(undefined);setType('text');}}><MaterialIcons name="close" size={24} color={colors.muted}/></Pressable>
     </View>:null}
+    {video?<Pressable accessibilityRole="button" accessibilityLabel="Choose cover" onPress={()=>setCoverPicker(true)} disabled={mutation.isPending} style={styles.tool}><MaterialIcons name="image" size={22} color={colors.primary}/><Text style={styles.toolText}>Choose cover · {video.coverMs===undefined?'Automatic':formatVideoDuration(video.coverMs)}</Text></Pressable>:null}
+    {video&&coverPicker?<VideoCoverPicker key={video.uri} video={video} onClose={()=>setCoverPicker(false)} onSelect={coverMs=>{setVideo(current=>current?{...current,coverMs}:current);setCoverPicker(false);}}/>:null}
     <View style={styles.tools}><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>void choosePhoto()} style={styles.tool}><MaterialIcons name="add-photo-alternate" size={25} color={colors.primary}/><Text style={styles.toolText}>Add photo</Text></Pressable><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>setStudio(true)} style={styles.tool}><MaterialIcons name="draw" size={25} color={colors.primary}/><Text style={styles.toolText}>Meme Studio</Text></Pressable></View>
     <Pressable accessibilityRole="button" accessibilityLabel="Attach MP4 video" disabled={mutation.isPending} onPress={()=>void chooseVideo()} style={styles.tool}><MaterialIcons name="video-library" size={25} color={colors.primary}/><Text style={styles.toolText}>Attach MP4 video</Text></Pressable>
     <Text style={styles.muted}>Share only media you have permission to share. Photos up to 4 MB; MP4 videos up to 10 MB.</Text>
-    {mutation.isPending&&video?<View style={styles.uploadProgress}><Text accessibilityLiveRegion="polite" style={styles.heading}>{progress===null?'Uploading video…':progress===100?'Finishing upload…':'Uploading video · '+progress+'%'}</Text>{progress!==null?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:progress+'%'}]}/></View>:null}</View>:null}
+    {mutation.isPending&&video?<View style={styles.uploadProgress}><Text accessibilityLiveRegion="polite" style={styles.heading}>{progress===null?'Uploading video…':progress===100?'Generating video cover…':'Uploading video · '+progress+'%'}</Text>{progress!==null?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:progress+'%'}]}/></View>:null}</View>:null}
     {error?<InlineError message={error}/>:null}
     <Button title={audience==='organization'?'Publish to community':audience==='cohort'?'Publish to class of '+(selected?.group||'your cohort'):'Publish to '+(selected?.group||'your')+' team'} onPress={()=>void publish()} busy={mutation.isPending}/>
     {studio?<CanvasStudio visible={studio} mode="post" onClose={()=>setStudio(false)} onComplete={result=>{
