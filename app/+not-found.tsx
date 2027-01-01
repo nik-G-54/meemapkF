@@ -1,40 +1,8 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
-
-import { Text, View } from '@/components/Themed';
-
-export default function NotFoundScreen() {
-  return (
-    <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen does not exist.</Text>
-
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
-        </Link>
-      </View>
-    </>
-  );
+import React from 'react';
+import { View } from 'react-native';
+import { Stack,router } from 'expo-router';
+import { colors } from '../src/connect/theme';
+import { Notice } from '../src/components/connect/ui';
+export default function NotFound(){
+  return <View style={{flex:1,justifyContent:'center',backgroundColor:colors.bg}}><Stack.Screen options={{title:'Page not found'}}/><Notice title="Page not found" detail="This link may no longer be available." action="Return to home" onRetry={()=>router.replace('/')}/></View>;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
-});

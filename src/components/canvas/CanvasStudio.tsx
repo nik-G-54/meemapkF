@@ -14,19 +14,14 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
-import { useAudioPlayer } from 'expo-audio';
 import Svg, { Path, Rect, Circle, Line, Polygon } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  MEME_SOUNDS,
   MEME_STICKERS,
-  MEME_TEMPLATES,
   DRAW_COLORS,
   TEXT_STYLES,
-  MemeSound,
   TextStylePreset,
 } from '../../constants/media';
 import { GestureSticker, CanvasOverlayItem } from './GestureSticker';
@@ -52,10 +47,6 @@ interface CanvasShape {
 export interface CanvasExportResult {
   imageUri: string;
   caption: string;
-  audioSource: 'bundled' | 'none';
-  audioKey: string;
-  audioStartSec: number;
-  audioDurationSec: number;
 }
 
 interface Props {
@@ -65,7 +56,7 @@ interface Props {
   onComplete: (result: CanvasExportResult) => Promise<void> | void;
 }
 
-type ToolType = 'draw' | 'text' | 'sticker' | 'shape' | 'audio';
+type ToolType = 'draw' | 'text' | 'sticker' | 'shape';
 
 export const CanvasStudio: React.FC<Props> = ({
   visible,
@@ -76,7 +67,7 @@ export const CanvasStudio: React.FC<Props> = ({
 //   const canvasRef = useRef<View>(null);
 const canvasRef = useRef<React.ElementRef<typeof View>>(null);
 
-  const [baseImage, setBaseImage] = useState<string>(MEME_TEMPLATES[0].uri);
+  const [baseImage, setBaseImage] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
 
   const [paths, setPaths] = useState<DrawPath[]>([]);
@@ -90,12 +81,7 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
   const [selectedTextStyle, setSelectedTextStyle] = useState<TextStylePreset>(TEXT_STYLES[0]);
 
   const [caption, setCaption] = useState<string>('');
-  const [selectedSound, setSelectedSound] = useState<MemeSound>(MEME_SOUNDS[0]);
-  const [audioStartSec, setAudioStartSec] = useState<number>(0);
-  const [audioDurationSec, setAudioDurationSec] = useState<number>(15);
   const [isExporting, setIsExporting] = useState<boolean>(false);
-
-  const previewPlayer = useAudioPlayer(selectedSound?.source || null);
 
   const pickGalleryImage = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -104,30 +90,6 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
     });
     if (!res.canceled && res.assets?.[0]?.uri) {
       setBaseImage(res.assets[0].uri);
-    }
-  };
-
-  const pickDeviceAudio = async () => {
-    const res = await DocumentPicker.getDocumentAsync({
-      type: 'audio/*',
-      copyToCacheDirectory: true,
-    });
-    if (!res.canceled && res.assets?.[0]) {
-      const asset = res.assets[0];
-      setSelectedSound({
-        key: asset.name,
-        title: asset.name,
-        source: { uri: asset.uri },
-      });
-    }
-  };
-
-  const previewSound = () => {
-    try {
-      previewPlayer.seekTo(audioStartSec);
-      previewPlayer.play();
-    } catch (e) {
-      console.warn('Preview error:', e);
     }
   };
 
@@ -201,7 +163,6 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      previewPlayer.pause();
 
       // Wait one frame so delete badges hide before screenshot capture
       await new Promise((r) => setTimeout(r, 60));
@@ -215,10 +176,6 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
       await onComplete({
         imageUri: flattenedUri,
         caption,
-        audioSource: 'bundled',
-        audioKey: selectedSound?.key || 'vine_boom',
-        audioStartSec,
-        audioDurationSec,
       });
 
       setPaths([]);
@@ -239,18 +196,17 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
     { id: 'text', icon: 'text', label: 'Text' },
     { id: 'sticker', icon: 'happy', label: 'Memes' },
     { id: 'shape', icon: 'shapes', label: 'Shapes' },
-    ...(mode === 'post' ? [{ id: 'audio' as const, icon: 'musical-notes' as const, label: 'Sound' }] : []),
   ];
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={isExporting ? () => {} : onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose}>
+          <TouchableOpacity accessibilityLabel="Close studio" disabled={isExporting} onPress={onClose}>
             <Ionicons name="close" size={28} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>
-            {mode === 'post' ? 'Create Meme Reel' : 'Edit Comment Image'}
+            {mode === 'post' ? 'Meme Studio' : 'Edit Comment Image'}
           </Text>
           <TouchableOpacity
             style={styles.publishBtn}
@@ -261,13 +217,13 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
               <ActivityIndicator color="#000" size="small" />
             ) : (
               <Text style={styles.publishBtnText}>
-                {mode === 'post' ? 'Post' : 'Attach'}
+                Attach
               </Text>
             )}
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollBody}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollBody}>
           <View style={styles.topRow}>
             <TouchableOpacity style={styles.chipBtn} onPress={pickGalleryImage}>
               <Ionicons name="image-outline" size={18} color="#fff" />
@@ -285,7 +241,7 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
             style={styles.canvasBox}
             {...(activeTool === 'draw' ? drawResponder.panHandlers : {})}
           >
-            <Image source={{ uri: baseImage }} style={styles.baseImage} contentFit="contain" />
+            {baseImage ? <Image source={{ uri: baseImage }} style={styles.baseImage} contentFit="contain" /> : null}
 
             <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
               {shapes.map((s) => {
@@ -447,7 +403,7 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
 
           {activeTool === 'sticker' && (
             <View style={styles.panel}>
-              <Text style={styles.panelLabel}>Emojis & Meme Templates (Pinch/Rotate Enabled)</Text>
+              <Text style={styles.panelLabel}>Stickers · drag, pinch and rotate</Text>
               <View style={styles.emojiGrid}>
                 {MEME_STICKERS.map((em) => (
                   <TouchableOpacity
@@ -459,18 +415,7 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
                   </TouchableOpacity>
                 ))}
               </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                {MEME_TEMPLATES.map((tpl) => (
-                  <TouchableOpacity
-                    key={tpl.id}
-                    onPress={() => setBaseImage(tpl.uri)}
-                    style={{ marginRight: 10, alignItems: 'center' }}
-                  >
-                    <Image source={{ uri: tpl.uri }} style={styles.templateThumb} />
-                    <Text style={styles.templateLabel}>{tpl.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+
             </View>
           )}
 
@@ -490,71 +435,10 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
             </View>
           )}
 
-          {mode === 'post' && activeTool === 'audio' && (
-            <View style={styles.panel}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.panelLabel}>Select Meme Sound</Text>
-                <TouchableOpacity style={styles.chipBtn} onPress={pickDeviceAudio}>
-                  <Ionicons name="folder-open-outline" size={16} color="#fff" />
-                  <Text style={styles.chipText}>Device Audio</Text>
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
-                {MEME_SOUNDS.map((snd) => (
-                  <TouchableOpacity
-                    key={snd.key}
-                    onPress={() => setSelectedSound(snd)}
-                    style={[
-                      styles.soundPill,
-                      selectedSound?.key === snd.key && styles.soundPillActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        selectedSound?.key === snd.key && { color: '#000' },
-                      ]}
-                    >
-                      {snd.title}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <Text style={styles.panelLabel}>
-                Start At: {audioStartSec}s | Loop Duration: {audioDurationSec}s (15–30s)
-              </Text>
-              <Slider
-                minimumValue={0}
-                maximumValue={30}
-                step={1}
-                value={audioStartSec}
-                onValueChange={setAudioStartSec}
-                minimumTrackTintColor="#34C759"
-                maximumTrackTintColor="#444"
-              />
-              <Slider
-                minimumValue={15}
-                maximumValue={30}
-                step={1}
-                value={audioDurationSec}
-                onValueChange={setAudioDurationSec}
-                minimumTrackTintColor="#FFCC00"
-                maximumTrackTintColor="#444"
-              />
-
-              <TouchableOpacity style={styles.previewAudioBtn} onPress={previewSound}>
-                <Ionicons name="play" size={16} color="#000" />
-                <Text style={styles.addBtnText}>Preview Trimmed Sound</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
           {mode === 'post' && (
             <TextInput
               style={[styles.input, { marginTop: 12 }]}
-              placeholder="Write a caption for your meme reel..."
+              placeholder="Write a caption for your artwork…"
               placeholderTextColor="#888"
               value={caption}
               onChangeText={setCaption}

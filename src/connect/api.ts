@@ -1,0 +1,56 @@
+import Constants from 'expo-constants';
+import { create, isAxiosError } from 'axios';
+import { Account, ApiInfo, Comment, FeedPage, LoginResponse, Post, PostDraft, Session } from './types';
+
+const hostUri = Constants.expoConfig?.hostUri;
+const host = hostUri?.replace(/^https?:\/\//,'').split(':')[0];
+const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+// Deliberately no fallback to the old public production API.
+export const API_BASE_URL = configured || `http://${host || 'localhost'}:5000/api/connect`;
+const api = create({ baseURL: API_BASE_URL, timeout: 20000 });
+const headers = (token?: string): Record<string,string> => token ? { Authorization: `Bearer ${token}` } : {};
+export class ApiError extends Error {
+  constructor(message: string, public status = 0) { super(message); this.name = 'ApiError'; }
+}
+export function displayError(error: unknown) {
+  if (isAxiosError(error)) {
+    if (error.code === 'ECONNABORTED') return 'Request timed out. Check your connection and retry.';
+    if (!error.response) return 'Cannot reach the Connect backend. Check the laptop server and Wi-Fi.';
+    return typeof error.response.data?.error === 'string' ? error.response.data.error : `Request failed (${error.response.status}).`;
+  }
+  return error instanceof Error ? error.message : 'Something went wrong. Please retry.';
+}
+export const statusOf = (error: unknown) => isAxiosError(error) ? error.response?.status : error instanceof ApiError ? error.status : undefined;
+const orgPath = (orgId: string) => `/organizations/${encodeURIComponent(orgId)}`;
+const postPath = (orgId: string, postId: string) => `${orgPath(orgId)}/posts/${encodeURIComponent(postId)}`;
+export const photoSource = (orgId: string, postId: string, token: string) => ({
+  uri: API_BASE_URL + postPath(orgId, postId) + '/photo',
+  headers: headers(token),
+});
+export const connectApi = {
+  info: async (signal?: AbortSignal) => {
+    const {data} = await api.get<ApiInfo>('/info',{signal});
+    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Phase 1 API.');
+    return data;
+  },
+  login: async (email: string, password: string) => (await api.post<LoginResponse>('/auth/login',{email,password})).data,
+  me: async (token: string, signal?: AbortSignal) => (await api.get<Session>('/auth/me',{headers:headers(token),signal})).data,
+  username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,
+  feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data,
+  create: async (token: string, orgId: string, draft: PostDraft) => {
+    const values = {caption:draft.caption,type:draft.type,audience:'organization'};
+    if (!draft.photo) return (await api.post<{post:Post}>(orgPath(orgId)+'/posts',values,{headers:headers(token)})).data.post;
+    const form = new FormData();
+    Object.entries(values).forEach(([key,value])=>form.append(key,value));
+    if (process.env.EXPO_OS === 'web') {
+      const file = draft.photo.file || await (await fetch(draft.photo.uri)).blob();
+      form.append('image',file,draft.photo.name);
+      return (await api.post<{post:Post}>(orgPath(orgId)+'/posts',form,{headers:headers(token)})).data.post;
+    }
+    form.append('image',{uri:draft.photo.uri,name:draft.photo.name,type:draft.photo.mimeType} as unknown as Blob);
+    return (await api.post<{post:Post}>(orgPath(orgId)+'/posts',form,{headers:{...headers(token),'Content-Type':'multipart/form-data'}})).data.post;
+  },
+  like: async (token:string, orgId:string, postId:string, liked:boolean) => (await api.put<{isLiked:boolean;likeCount:number}>(postPath(orgId,postId)+'/like',{liked},{headers:headers(token)})).data,
+  comments: async (token:string, orgId:string, postId:string, signal?:AbortSignal) => (await api.get<{comments:Comment[]}>(postPath(orgId,postId)+'/comments',{headers:headers(token),signal})).data.comments,
+  comment: async (token:string, orgId:string, postId:string, text:string) => (await api.post<{comment:Comment}>(postPath(orgId,postId)+'/comments',{text},{headers:headers(token)})).data.comment,
+};

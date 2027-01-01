@@ -1,136 +1,42 @@
-import React, { useState, useCallback } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  LayoutChangeEvent,
-} from 'react-native';
-import { FlashList, ViewToken } from '@shopify/flash-list';
-import { useIsFocused } from 'expo-router';
-import {
-  usePostsInfiniteQuery,
-  useToggleLikeMutation,
-  useCreatePostMutation,
-} from '../../src/api/hooks/usePostsQuery';
-import { useAuthStore } from '../../src/store/useAuthStore';
-import { ReelCard } from '../../src/components/feed/ReelCard';
-import { CommentsSheet } from '../../src/components/feed/CommentsSheet';
-import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
-import { Post } from '../../src/types/api.types';
+import React from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { router } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { API_BASE_URL, connectApi, displayError } from '../../src/connect/api';
+import { useActiveMembership, useSession } from '../../src/connect/session-store';
+import { useFeed,useLike } from '../../src/connect/queries';
+import { colors,font,radius,space } from '../../src/connect/theme';
+import { Avatar, Button, Chip, InlineError, Loading, Notice } from '../../src/components/connect/ui';
+import { PostCard } from '../../src/components/connect/post-card';
 
-const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 75 };
-
-export default function FeedScreen() {
-  const isFocused = useIsFocused();
-  const { requireAuth } = useAuthStore();
-
-  const {
-    data,
-    isLoading,
-    fetchNextPage,
-    hasNextPage,
-    refetch,
-    isRefetching,
-  } = usePostsInfiniteQuery();
-
-  const toggleLike = useToggleLikeMutation();
-  const createPost = useCreatePostMutation();
-
-  const [feedHeight, setFeedHeight] = useState<number>(680);
-  const [activePostId, setActivePostId] = useState<string | null>(null);
-  const [commentPostId, setCommentPostId] = useState<string | null>(null);
-  const [studioOpen, setStudioOpen] = useState<boolean>(false);
-
-  const posts: Post[] = data?.pages.flatMap((page) => page.posts) ?? [];
-
-  const onLayout = (e: LayoutChangeEvent) => {
-    const h = Math.round(e.nativeEvent.layout.height);
-    if (h > 0) setFeedHeight(h);
-  };
-
-  const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken<Post>[] }) => {
-      const topItem = viewableItems[0]?.item;
-      if (topItem?._id) setActivePostId(topItem._id);
-    },
-    []
-  );
-
-  if (isLoading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#FFCC00" />
-      </View>
-    );
+export default function FeedScreen(){
+  const membership=useActiveMembership(), user=useSession(s=>s.user),token=useSession(s=>s.token)!;
+  const feed=useFeed(),like=useLike();
+  const info=useQuery({queryKey:['connect-info',API_BASE_URL],queryFn:({signal})=>connectApi.info(signal),retry:false});
+  const posts=feed.data?.pages.flatMap(p=>p.posts)??[];
+  if(!membership||!user)return <Notice title="No workspace selected"/>;
+  const header=<View style={styles.header}>
+    <View style={styles.workspace}><View style={styles.workspaceMark}><MaterialIcons name="groups" size={30} color={colors.white}/></View><View style={{flex:1,gap:space.xs}}><Text style={styles.workspaceName}>{membership.organization.name}</Text><Text style={styles.workspaceMeta}>{membership.team||'Member'}{membership.cohort?' · Class of '+membership.cohort:''}</Text></View><Chip label="Private" icon="lock-outline"/></View>
+    {info.data?.demo?<View style={styles.demo}><MaterialIcons name="science" size={16} color={colors.primaryDark}/><Text style={styles.demoText}>Interview demo · fictional data · resets on restart</Text></View>:null}
+    <Pressable accessibilityRole="button" onPress={()=>router.navigate('/(tabs)/create')} style={({pressed})=>[styles.composer,{opacity:pressed?0.75:1}]}><Avatar name={user.username}/><Text style={styles.composerText}>Share an update, {user.username.split(' ')[0]}…</Text><MaterialIcons name="add-photo-alternate" size={24} color={colors.primary}/></Pressable>
+    <View style={styles.section}><Text style={styles.sectionTitle}>Community feed</Text><Text style={styles.sectionMeta}>Latest first</Text></View>
+    {feed.error&&feed.data?<InlineError message={'Could not refresh: '+displayError(feed.error)}/>:null}
+    {like.error?<InlineError message={displayError(like.error)}/>:null}
+  </View>;
+  if(!feed.data){
+    if(feed.isPending&&!feed.isError)return <View style={styles.initial}>{header}<Loading label="Loading your feed…"/></View>;
+    return <View style={styles.initial}>{header}<Notice title="Feed unavailable" detail={displayError(feed.error)} onRetry={()=>void feed.refetch()}/></View>;
   }
-
-  return (
-    <View style={styles.container} onLayout={onLayout}>
-      {posts.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>No Meme Reels Yet</Text>
-          <TouchableOpacity
-            style={styles.ctaBtn}
-            onPress={() => requireAuth(() => setStudioOpen(true))}
-          >
-            <Text style={styles.ctaText}>Create First Meme Reel</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <FlashList
-          data={posts}
-          keyExtractor={(item) => item._id}
-          // estimatedItemSize={feedHeight}
-          pagingEnabled
-          showsVerticalScrollIndicator={false}
-          refreshing={isRefetching}
-          onRefresh={refetch}
-          onEndReached={() => {
-            if (hasNextPage) fetchNextPage();
-          }}
-          onEndReachedThreshold={0.5}
-          viewabilityConfig={VIEWABILITY_CONFIG}
-          onViewableItemsChanged={onViewableItemsChanged}
-          renderItem={({ item, index }) => (
-            <ReelCard
-              post={item}
-              cardHeight={feedHeight}
-              isActive={
-                isFocused &&
-                !studioOpen &&
-                (activePostId ? activePostId === item._id : index === 0)
-              }
-              onLike={(id) => requireAuth(() => toggleLike.mutate(id))}
-              onOpenComments={(id) => setCommentPostId(id)}
-              onOpenCreate={() => requireAuth(() => setStudioOpen(true))}
-            />
-          )}
-        />
-      )}
-
-      <CommentsSheet
-        postId={commentPostId}
-        onClose={() => setCommentPostId(null)}
-      />
-
-      <CanvasStudio
-        visible={studioOpen}
-        mode="post"
-        onClose={() => setStudioOpen(false)}
-        onComplete={async (result) => {
-          await createPost.mutateAsync(result);
-        }}
-      />
-    </View>
-  );
+  // Filter duplicated records if an insertion shifts page boundaries.
+  const unique=[...new Map(posts.map(p=>[p.id,p])).values()];
+  return <View style={styles.screen}><FlashList data={unique} contentContainerStyle={styles.content} keyExtractor={p=>p.id} ListHeaderComponent={header}
+    refreshing={feed.isRefetching} onRefresh={()=>void feed.refetch()}
+    onEndReached={()=>{if(feed.hasNextPage&&!feed.isFetchingNextPage&&!feed.isFetchNextPageError)void feed.fetchNextPage();}} onEndReachedThreshold={0.45}
+    ListEmptyComponent={<Notice title="Start the conversation" detail="No posts in this organization yet." onRetry={()=>router.navigate('/(tabs)/create')} action="Create a post"/>}
+    ListFooterComponent={feed.isFetchingNextPage?<ActivityIndicator color={colors.primary}/>:feed.isFetchNextPageError?<Button title="Retry next page" kind="secondary" onPress={()=>void feed.fetchNextPage()}/>:null}
+    renderItem={({item})=><PostCard post={item} token={token} likeDisabled={like.isPending} onLike={()=>like.mutate({postId:item.id,liked:!item.isLiked})} onComments={()=>router.push({pathname:'/comments',params:{postId:item.id,author:item.author.username}})}/>}/>
+  </View>;
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
-  center: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
-  emptyTitle: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 14 },
-  ctaBtn: { backgroundColor: '#FFCC00', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 },
-  ctaText: { color: '#000', fontWeight: '800' },
-});
+const styles=StyleSheet.create({screen:{flex:1,backgroundColor:colors.bg},content:{paddingHorizontal:space.lg,paddingBottom:space.xl},initial:{flex:1,backgroundColor:colors.bg,paddingHorizontal:space.lg},header:{gap:space.md,paddingTop:space.md,paddingBottom:space.md},workspace:{flexDirection:'row',alignItems:'center',gap:space.md,padding:space.lg,backgroundColor:colors.surface,borderRadius:radius.lg,borderWidth:1,borderColor:colors.border},workspaceMark:{height:48,width:48,borderRadius:radius.md,backgroundColor:colors.primary,alignItems:'center',justifyContent:'center'},workspaceName:{fontSize:font.title,fontWeight:'800',color:colors.ink},workspaceMeta:{color:colors.muted,fontSize:font.small},demo:{flexDirection:'row',alignItems:'center',gap:space.sm,padding:space.sm,borderRadius:radius.sm,backgroundColor:colors.primarySoft},demoText:{color:colors.primaryDark,fontSize:font.caption,flex:1},composer:{display:'flex',flexDirection:'row',alignItems:'center',gap:space.md,padding:space.md,backgroundColor:colors.surface,borderRadius:radius.lg,borderColor:colors.border,borderWidth:1},composerText:{flex:1,color:colors.muted,fontSize:font.small},section:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline',paddingTop:space.sm},sectionTitle:{fontSize:font.title,color:colors.ink,fontWeight:'700'},sectionMeta:{color:colors.muted,fontSize:font.caption}});

@@ -1,37 +1,30 @@
-import React, { useEffect } from 'react';
+import React, {useEffect} from 'react';
 import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useAuthStore } from '../src/store/useAuthStore';
-import { apiClient } from '../src/api/axiosClient';
-import { LazyAuthModal } from '../src/components/auth/LazyAuthModal';
-import { User, Post } from '../src/types/api.types';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StatusBar } from 'expo-status-bar';
+import { useSession } from '../src/connect/session-store';
+import { statusOf } from '../src/connect/api';
+import { shouldRetry } from '../src/connect/queries';
+import { colors } from '../src/connect/theme';
 
-const queryClient = new QueryClient();
-
-export default function RootLayout() {
-  const { hydrate, token, updateUser, logout } = useAuthStore();
-
-  useEffect(() => {
-    hydrate();
-  }, [hydrate]);
-
-  useEffect(() => {
-    if (!token) return;
-    apiClient
-      .get<{ user: User; posts: Post[] }>('/auth/me')
-      .then((res) => updateUser(res.data.user))
-      .catch(() => logout());
-  }, [token, updateUser, logout]);
-
-  return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <QueryClientProvider client={queryClient}>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-        </Stack>
-        <LazyAuthModal />
-      </QueryClientProvider>
-    </GestureHandlerRootView>
-  );
+const sessionError=(error:unknown)=>{if((statusOf(error)===401||statusOf(error)===403)&&useSession.getState().status==='authenticated')void useSession.getState().signOut();};
+const client=new QueryClient({
+  defaultOptions:{queries:{staleTime:30000,retry:shouldRetry},mutations:{retry:false}},
+  queryCache:new QueryCache({onError:(error,query)=>{if(query.queryKey[0]==='private'&&query.queryKey[1]===useSession.getState().epoch)sessionError(error);}}),
+});
+useSession.subscribe((state,prior)=>{if(state.epoch!==prior.epoch){void client.cancelQueries({queryKey:['private']});client.removeQueries({queryKey:['private']});client.getMutationCache().clear();}});
+function Navigation(){
+  const status=useSession(s=>s.status),hydrate=useSession(s=>s.hydrate);
+  useEffect(()=>{void hydrate();},[hydrate]);
+  return <Stack screenOptions={{headerStyle:{backgroundColor:colors.surface},headerTintColor:colors.ink,headerShadowVisible:false,contentStyle:{backgroundColor:colors.bg}}}>
+    <Stack.Protected guard={status!=='authenticated'}>
+      <Stack.Screen name="sign-in" options={{headerShown:false}}/>
+    </Stack.Protected>
+    <Stack.Protected guard={status==='authenticated'}>
+      <Stack.Screen name="(tabs)" options={{headerShown:false}}/>
+      <Stack.Screen name="comments" options={{title:'Discussion',presentation:'modal'}}/>
+    </Stack.Protected>
+  </Stack>;
 }
+export default function RootLayout(){return <GestureHandlerRootView style={{flex:1}}><QueryClientProvider client={client}><StatusBar style="dark"/><Navigation/></QueryClientProvider></GestureHandlerRootView>;}
