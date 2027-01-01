@@ -4,10 +4,11 @@ export interface Membership { id: string; organization: Organization; role: 'adm
 export interface Session { user: Account; memberships: Membership[] }
 export interface LoginResponse extends Session { token: string }
 export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number }
-export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event';
+export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event' | 'announcement';
+export type Audience = 'organization' | 'cohort' | 'team';
 export interface Author { id: string; username: string }
-export interface Post { id: string; organizationId: string; author: Author; caption: string; type: PostType; audience: 'organization'; hasImage: boolean; createdAt: string; likeCount: number; isLiked: boolean; commentCount: number }
+export interface Post { id: string; organizationId: string; author: Author; caption: string; type: PostType; audience: Audience; audienceGroup: string; hasImage: boolean; createdAt: string; likeCount: number; isLiked: boolean; commentCount: number }
 export interface FeedPage { posts: Post[]; nextPage: number | null }
 export interface Comment { id: string; author: Author; text: string; createdAt: string }
 export interface PhotoDraft { uri: string; name: string; mimeType: string; file?: File }
-export interface PostDraft { caption: string; type: PostType; photo?: PhotoDraft }
+export interface PostDraft { caption: string; type: PostType; audience: Audience; photo?: PhotoDraft }

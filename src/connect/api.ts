@@ -30,7 +30,7 @@ export const photoSource = (orgId: string, postId: string, token: string) => ({
 export const connectApi = {
   info: async (signal?: AbortSignal) => {
     const {data} = await api.get<ApiInfo>('/info',{signal});
-    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Phase 1 API.');
+    if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 2 API.');
     return data;
   },
   login: async (email: string, password: string) => (await api.post<LoginResponse>('/auth/login',{email,password})).data,
@@ -38,7 +38,7 @@ export const connectApi = {
   username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,
   feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data,
   create: async (token: string, orgId: string, draft: PostDraft) => {
-    const values = {caption:draft.caption,type:draft.type,audience:'organization'};
+    const values = {caption:draft.caption,type:draft.type,audience:draft.audience};
     if (!draft.photo) return (await api.post<{post:Post}>(orgPath(orgId)+'/posts',values,{headers:headers(token)})).data.post;
     const form = new FormData();
     Object.entries(values).forEach(([key,value])=>form.append(key,value));

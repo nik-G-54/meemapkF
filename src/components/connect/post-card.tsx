@@ -3,11 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { Post } from '../../connect/types';
+import { audienceLabel } from '../../connect/audience';
 import { photoSource } from '../../connect/api';
 import { colors,font,radius,space } from '../../connect/theme';
 import { Avatar,Chip } from './ui';
 
-const labels={text:'Update',photo:'Memory',meme:'Meme',achievement:'Achievement',event:'Event'};
+const labels={text:'Update',photo:'Memory',meme:'Meme',achievement:'Achievement',event:'Event',announcement:'Announcement'};
 function relativeTime(iso:string){
   const minutes=Math.max(0,Math.floor((Date.now()-new Date(iso).getTime())/60000));
   if(!Number.isFinite(minutes))return '';
@@ -24,7 +25,7 @@ function ProtectedPhoto({post,token}:{post:Post;token:string}){
 }
 export function PostCard({post,token,onLike,onComments,likeDisabled}:{post:Post;token:string;onLike:()=>void;onComments:()=>void;likeDisabled:boolean}){
   return <View style={styles.card}>
-    <View style={styles.header}><Avatar name={post.author.username}/><View style={{flex:1,gap:space.xs}}><Text style={styles.name}>{post.author.username}</Text><View style={styles.metaRow}><Text style={styles.meta}>{relativeTime(post.createdAt)}</Text><MaterialIcons name="lock-outline" size={13} color={colors.muted}/><Text style={styles.meta}>Organization</Text></View></View><Chip label={labels[post.type]}/></View>
+    <View style={styles.header}><Avatar name={post.author.username}/><View style={{flex:1,gap:space.xs}}><Text style={styles.name}>{post.author.username}</Text><View style={styles.metaRow}><Text style={styles.meta}>{relativeTime(post.createdAt)}</Text><MaterialIcons name="lock-outline" size={13} color={colors.muted}/><Text style={styles.meta}>{audienceLabel(post.audience,post.audienceGroup)}</Text></View></View><Chip label={labels[post.type]}/></View>
     {post.caption?<Text selectable style={styles.caption}>{post.caption}</Text>:null}
     {post.hasImage?<ProtectedPhoto key={post.id} post={post} token={token}/>:null}
     <View style={styles.actions}>
