@@ -96,7 +96,7 @@ export function CanvasStudio({visible,mode,onClose,onComplete}:Props){
           {tool==='draw'?<DrawOverlay color={color} width={width} onDraw={draw} disabled={exporting}/>:null}
         </View>
         <View style={styles.toolRow}>{tools.map(t=><Pressable key={t.id} accessibilityRole="button" accessibilityLabel={t.label} accessibilityState={{selected:tool===t.id}} disabled={exporting} onPress={()=>setTool(t.id)} style={[styles.tool,tool===t.id&&styles.active]}><Ionicons name={t.icon} size={20} color={tool===t.id?'#122C26':'#DCE9E3'}/><Text style={[styles.toolText,tool===t.id&&styles.activeText]}>{t.label}</Text></Pressable>)}</View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={styles.panel} contentContainerStyle={styles.panelContent}>
+        <ScrollView pointerEvents={exporting?"none":"auto"} keyboardShouldPersistTaps="handled" style={styles.panel} contentContainerStyle={styles.panelContent}>
           {error?<Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>:null}
           {tool==='draw'||tool==='shape'?<View style={styles.row}>{DRAW_COLORS.map(c=><Pressable key={c} accessibilityRole="button" accessibilityLabel={'Color '+c} accessibilityState={{selected:color===c}} onPress={()=>setColor(c)} style={[styles.swatch,{backgroundColor:c,borderColor:color===c?'#ACF6D9':'#53605D',borderWidth:color===c?3:1}]}/>)}</View>:null}
           {tool==='draw'?<View><Text style={styles.muted}>Stroke width · {Math.round(width)} px</Text><Slider accessibilityLabel="Stroke width" value={width} minimumValue={2} maximumValue={20} step={1} onValueChange={setWidth} minimumTrackTintColor="#ACF6D9"/></View>:null}
