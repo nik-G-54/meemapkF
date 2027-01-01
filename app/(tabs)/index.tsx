@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,9 +6,8 @@ import {
   StyleSheet,
   ActivityIndicator,
   LayoutChangeEvent,
-  // ViewToken,
 } from 'react-native';
-import { FlashList,ViewToken } from '@shopify/flash-list';
+import { FlashList, ViewToken } from '@shopify/flash-list';
 import { useIsFocused } from 'expo-router';
 import {
   usePostsInfiniteQuery,
@@ -20,6 +19,8 @@ import { ReelCard } from '../../src/components/feed/ReelCard';
 import { CommentsSheet } from '../../src/components/feed/CommentsSheet';
 import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
 import { Post } from '../../src/types/api.types';
+
+const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 75 };
 
 export default function FeedScreen() {
   const isFocused = useIsFocused();
@@ -49,7 +50,6 @@ export default function FeedScreen() {
     if (h > 0) setFeedHeight(h);
   };
 
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 75 }).current;
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<Post>[] }) => {
       const topItem = viewableItems[0]?.item;
@@ -91,7 +91,7 @@ export default function FeedScreen() {
             if (hasNextPage) fetchNextPage();
           }}
           onEndReachedThreshold={0.5}
-          viewabilityConfig={viewabilityConfig}
+          viewabilityConfig={VIEWABILITY_CONFIG}
           onViewableItemsChanged={onViewableItemsChanged}
           renderItem={({ item, index }) => (
             <ReelCard

@@ -1,9 +1,11 @@
-import axios from 'axios';
+import { create } from 'axios';
 import { useAuthStore } from '../store/useAuthStore';
 
-export const API_BASE_URL = 'https://meembackenapk.onrender.com/api';
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '') ||
+  'https://meembackenapk.onrender.com/api';
 
-export const apiClient = axios.create({
+export const apiClient = create({
   baseURL: API_BASE_URL,
   timeout: 60000,
 });

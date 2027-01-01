@@ -9,17 +9,18 @@
     "@shopify/flash-list": "~2.3.2",
     "@tanstack/react-query": "^5.108.7",
     "axios": "^1.22.0",
-    "expo": "~58.1.2",
+    "expo": "~58.1.5",
+    "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",
-    "expo-linking": "~58.0.17",
-    "expo-router": "~58.0.35",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
-    "expo-splash-screen": "~58.0.15",
+    "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-web-browser": "~58.1.0",
@@ -34,19 +35,24 @@
     "react-native-svg": "15.16.0",
     "react-native-view-shot": "6.1.1",
     "react-native-web": "~0.21.4",
-    "react-native-worklets": "0.13.0",
+    "react-native-worklets": "0.13.3",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "lint": "expo lint",
+    "typecheck": "tsc --noEmit",
+    "export:android": "expo export --platform android"
   },
   "private": true
 }

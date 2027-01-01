@@ -112,7 +112,7 @@ export default function ProfileScreen() {
         numColumns={3}
         keyExtractor={(item) => item._id}
         ListEmptyComponent={
-          <Text style={styles.empty}>You haven't posted any meme reels yet.</Text>
+          <Text style={styles.empty}>You have not posted any meme reels yet.</Text>
         }
         renderItem={({ item }) => (
           <Image source={{ uri: item.imageUrl }} style={styles.gridTile} contentFit="cover" />

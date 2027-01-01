@@ -41,6 +41,8 @@ export const ReelCard: React.FC<Props> = ({
   const loopDurationMs = (post.audioDurationSec || 15) * 1000;
 
   useEffect(() => {
+    // Expo Audio exposes a mutable native player; this is its imperative setter.
+    // eslint-disable-next-line react-hooks/immutability
     player.muted = muted;
   }, [muted, player]);
 

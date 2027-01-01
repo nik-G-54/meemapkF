@@ -234,7 +234,7 @@ const canvasRef = useRef<React.ElementRef<typeof View>>(null);
     }
   };
 
-  const tabs: Array<{ id: ToolType; icon: keyof typeof Ionicons.glyphMap; label: string }> = [
+  const tabs: { id: ToolType; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
     { id: 'draw', icon: 'brush', label: 'Draw' },
     { id: 'text', icon: 'text', label: 'Text' },
     { id: 'sticker', icon: 'happy', label: 'Memes' },
