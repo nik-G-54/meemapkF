@@ -53,7 +53,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "export:android": "expo export --platform android"
+    "export:android": "expo export --platform android",
+    "test:editor": "node --test test/editor-model.test.mjs"
   },
   "private": true
 }
