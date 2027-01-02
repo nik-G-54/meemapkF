@@ -39,7 +39,16 @@ export const privateVideoSource = (orgId: string,postId: string,token: string) =
 export async function privateVideoBlob(orgId:string,postId:string,token:string,signal:AbortSignal) {
   const response=await fetch(privateVideoUrl(orgId,postId),{headers:headers(token),signal,cache:'no-store'});
   if(!response.ok)throw new ApiError('Video unavailable ('+response.status+').',response.status);
+  const length=Number(response.headers.get('content-length'));
+  if(!Number.isSafeInteger(length)||length<=0||length>10*1024*1024){await response.body?.cancel();throw new ApiError('Open the mobile app to watch this larger private video.',413);}
   return response.blob();
+}
+export function videoUploadLimit(info:ApiInfo|undefined,type:string,web=process.env.EXPO_OS==='web'){
+  const legacy=10*1024*1024;
+  if(web||!(info&&(info.mediaRevision??0)>=1))return legacy;
+  const max=type==='reel'?20*1024*1024:50*1024*1024;
+  const configured=type==='reel'?info.mediaLimits?.reelBytes:info.mediaLimits?.videoBytes;
+  return typeof configured==='number'&&Number.isSafeInteger(configured)&&configured>=legacy&&configured<=max?configured:legacy;
 }
 export const previewBackendReady=(info:ApiInfo)=>info.phase>=4&&(info.previewRevision??0)>=2;
 export const reelsBackendReady=(info:ApiInfo)=>previewBackendReady(info)&&(info.reelsRevision??0)>=1 && !!info.reelLimits && Number.isInteger(info.reelLimits.minMs) && Number.isInteger(info.reelLimits.maxMs) && info.reelLimits.minMs>=1000 && info.reelLimits.maxMs<=60000 && info.reelLimits.minMs<=info.reelLimits.maxMs;
@@ -68,14 +77,16 @@ export const connectApi = {
       if(!previewBackendReady(info))throw new ApiError(previewBackendWarning,409);
       if(draft.type==='reel'&&!reelsBackendReady(info))throw new ApiError(reelsBackendWarning,409);
       if(!['video','reel'].includes(draft.type))throw new ApiError('Choose Video or Reel before publishing.',400);
-      const video=draft.video,form=new FormData();
+      const video=draft.video,form=new FormData(),limit=videoUploadLimit(info,draft.type);
+      if(video.bytes&&video.bytes>limit)throw new ApiError('Choose an MP4 up to '+limit/1024/1024+' MB.',413);
       form.append('caption',draft.caption);form.append('audience',draft.audience);
       if(video.coverMs!==undefined)form.append('coverMs',String(video.coverMs));
       if(process.env.EXPO_OS==='web'){
         const file=video.file||await (await fetch(video.uri)).blob();
+        if(file.size>limit)throw new ApiError('Choose an MP4 up to 10 MB on web.',413);
         form.append('video',file,video.name);
       }else form.append('video',{uri:video.uri,name:video.name,type:video.mimeType} as unknown as Blob);
-      const config={headers:process.env.EXPO_OS==='web'?headers(token):{...headers(token),'Content-Type':'multipart/form-data'},timeout:120000,
+      const config={headers:process.env.EXPO_OS==='web'?headers(token):{...headers(token),'Content-Type':'multipart/form-data'},timeout:180000,
         onUploadProgress:({loaded,total}:{loaded:number;total?:number})=>draft.onUploadProgress?.(total&&total>0?Math.min(100,Math.round(loaded/total*100)):null)};
       return (await api.post<{post:Post}>(orgPath(orgId)+(draft.type==='reel'?'/posts/reel':'/posts/video'),form,config)).data.post;
     }

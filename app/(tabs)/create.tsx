@@ -11,7 +11,7 @@ import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
 import { useActiveMembership, useSession } from '../../src/connect/session-store';
 import { useCreatePost } from '../../src/connect/queries';
 import { Audience, Membership, PhotoDraft, PostType, VideoDraft } from '../../src/connect/types';
-import { API_BASE_URL,connectApi,displayError,reelsBackendReady,reelsBackendWarning } from '../../src/connect/api';
+import { API_BASE_URL,connectApi,displayError,reelsBackendReady,reelsBackendWarning,videoUploadLimit } from '../../src/connect/api';
 import { formatMediaSize,formatVideoDuration } from '../../src/connect/media';
 import { audienceChoices } from '../../src/connect/audience';
 import { colors,font,radius,space } from '../../src/connect/theme';
@@ -30,6 +30,7 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
   const selected=audiences.find(value=>value.value===audience);
   const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>(initialType),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[coverPicker,setCoverPicker]=useState(false),[error,setError]=useState('');
   const isReel=type==='reel',videoType=type==='video'||isReel;
+  const maxBytes=videoUploadLimit(info.data,type),maxMb=maxBytes/1024/1024;
   const limits=info.data?.reelLimits??{minMs:3000,maxMs:60000};
   const reelRange=limits.minMs/1000+'–'+limits.maxMs/1000+' seconds';
   const videoUri=video?.uri;
@@ -58,7 +59,7 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
       if(r.canceled)return;
       const a=r.assets[0];
       const releaseRejected=()=>{if(process.env.EXPO_OS==='web'&&a.uri.startsWith('blob:'))URL.revokeObjectURL(a.uri);};
-      if(a.fileSize&&a.fileSize>10*1024*1024){releaseRejected();setError('Choose an MP4 video under 10 MB.');return;}
+      if(a.fileSize&&a.fileSize>maxBytes){releaseRejected();setError('Choose an MP4 video up to '+maxMb+' MB.');return;}
       if(a.mimeType&&a.mimeType!=='video/mp4'){releaseRejected();setError('Choose an MP4 video. Other formats are not supported yet.');return;}
       setVideo({uri:a.uri,name:a.fileName||'clip.mp4',mimeType:'video/mp4',file:a.file,bytes:a.fileSize,durationMs:a.duration&&Number.isFinite(a.duration)?a.duration*(process.env.EXPO_OS==='web'?1000:1):undefined});
       setPhoto(undefined);setType(isReel?'reel':'video');
@@ -73,6 +74,7 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
   const publish=async()=>{
     setError('');
     if(!caption.trim()&&!photo&&!video){setError('Write something or attach media.');return;}
+    if(video?.bytes&&video.bytes>maxBytes){setError('Choose an MP4 video up to '+maxMb+' MB.');return;}
     if(videoType&&!video){setError('Attach an MP4 video to continue.');return;}
     if((type==='photo'||type==='meme')&&!photo){setError('Attach a photo to continue.');return;}
     if(isReel&&info.data&&!reelsBackendReady(info.data)){setError(reelsBackendWarning);return;}
@@ -88,7 +90,7 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
     <View style={styles.audience}><MaterialIcons name="lock-outline" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Sharing with {membership.organization.name}</Text><Text style={styles.muted}>Choose who can view your content.</Text></View></View>
     <View style={styles.audiencePanel}><Text style={styles.heading}>Audience</Text>{audiences.map(choice=><Pressable key={choice.value} accessibilityRole="radio" accessibilityLabel={choice.title} accessibilityState={{checked:audience===choice.value,disabled:mutation.isPending}} disabled={mutation.isPending} onPress={()=>setAudience(choice.value)} style={[styles.audienceChoice,audience===choice.value&&styles.selected]}><MaterialIcons name={choice.value==='organization'?'groups':choice.value==='cohort'?'school':'workspaces'} size={24} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>{choice.title}</Text><Text style={styles.muted}>{choice.detail}</Text></View><MaterialIcons name={audience===choice.value?'radio-button-checked':'radio-button-unchecked'} size={22} color={audience===choice.value?colors.primary:colors.muted}/></Pressable>)}</View>
     <Text style={styles.heading}>Post type</Text><View style={styles.types}>{options.map(o=><Pressable accessibilityRole="button" accessibilityState={{selected:type===o.type}} key={o.type} disabled={mutation.isPending} onPress={()=>selectType(o.type)} style={[styles.type,type===o.type&&styles.selected]}><MaterialIcons name={o.icon} size={22} color={type===o.type?colors.primary:colors.muted}/><Text style={styles.typeText}>{o.label}</Text></Pressable>)}</View>
-    {isReel?<View style={styles.audience}><MaterialIcons name="movie" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Short video · {reelRange}</Text><Text style={styles.muted}>MP4 up to 10 MB. Portrait clips work best; only your chosen audience can watch.</Text></View></View>:null}
+    {isReel?<View style={styles.audience}><MaterialIcons name="movie" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Short video · {reelRange}</Text><Text style={styles.muted}>MP4 up to {maxMb} MB. Portrait clips work best; only your chosen audience can watch.</Text></View></View>:null}
     {isReel&&info.data&&!reelsBackendReady(info.data)?<InlineError message={reelsBackendWarning}/>:null}
     {membership.role==='admin'?<Pressable accessibilityRole="button" accessibilityLabel="Announcement (admin only)" accessibilityState={{selected:type==='announcement'}} disabled={mutation.isPending} onPress={()=>selectType('announcement')} style={[styles.adminOption,type==='announcement'&&styles.selected]}><MaterialIcons name="campaign" size={23} color={colors.primary}/><View style={{flex:1}}><Text style={styles.heading}>Announcement</Text><Text style={styles.muted}>Organization admin only</Text></View>{type==='announcement'?<MaterialIcons name="check-circle" size={20} color={colors.primary}/>:null}</Pressable>:null}
     {type==='meme'?<Chip label="Meme Studio artwork"/>:null}
@@ -106,7 +108,7 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
     {!isReel?<View style={styles.tools}><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>void choosePhoto()} style={styles.tool}><MaterialIcons name="add-photo-alternate" size={25} color={colors.primary}/><Text style={styles.toolText}>Add photo</Text></Pressable><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>setStudio(true)} style={styles.tool}><MaterialIcons name="draw" size={25} color={colors.primary}/><Text style={styles.toolText}>Meme Studio</Text></Pressable></View>:null}
     <Pressable accessibilityRole="button" accessibilityLabel="Attach MP4 video" disabled={mutation.isPending} onPress={()=>void chooseVideo()} style={styles.tool}><MaterialIcons name="video-library" size={25} color={colors.primary}/><Text style={styles.toolText}>Attach MP4 video</Text></Pressable>
     {isReel&&video?.durationMs&&(video.durationMs<limits.minMs||video.durationMs>limits.maxMs)?<InlineError message={'Estimated duration is outside '+reelRange+'. Choose another clip; the server validates the actual duration.'}/>:null}
-    <Text style={styles.muted}>Share only media you have permission to share. Photos up to 4 MB; MP4 videos up to 10 MB.</Text>
+    <Text style={styles.muted}>Share only media you have permission to share. Photos up to 4 MB; selected MP4 type up to {maxMb} MB.</Text>
     {mutation.isPending&&video?<View style={styles.uploadProgress}><Text accessibilityLiveRegion="polite" style={styles.heading}>{progress===null?'Uploading video…':progress===100?'Generating video cover…':'Uploading video · '+progress+'%'}</Text>{progress!==null?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:progress+'%'}]}/></View>:null}</View>:null}
     {error?<InlineError message={error}/>:null}
     <Button title={audience==='organization'?'Publish to community':audience==='cohort'?'Publish to class of '+(selected?.group||'your cohort'):'Publish to '+(selected?.group||'your')+' team'} onPress={()=>void publish()} busy={mutation.isPending}/>
