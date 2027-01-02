@@ -3,8 +3,9 @@ export interface Organization { id: string; name: string; slug: string; descript
 export interface Membership { id: string; organization: Organization; role: 'admin' | 'member'; cohort: string; team: string }
 export interface Session { user: Account; memberships: Membership[] }
 export interface LoginResponse extends Session { token: string }
-export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number; previewRevision?: number }
-export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event' | 'announcement' | 'video';
+export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number; previewRevision?: number; reelsRevision?: number; reelLimits?: ReelLimits }
+export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event' | 'announcement' | 'video' | 'reel';
+export interface ReelLimits { minMs:number; maxMs:number }
 export type Audience = 'organization' | 'cohort' | 'team';
 export interface Author { id: string; username: string }
 export interface Post { id: string; organizationId: string; author: Author; caption: string; type: PostType; audience: Audience; audienceGroup: string; hasImage: boolean; hasVideo: boolean; videoBytes: number; hasPoster?: boolean; videoDurationMs?: number; videoCoverMs?: number; createdAt: string; likeCount: number; isLiked: boolean; commentCount: number }

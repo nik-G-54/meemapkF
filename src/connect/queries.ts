@@ -6,6 +6,8 @@ import { FeedPage, PostDraft } from './types';
 const useScope=()=>{const token=useSession(s=>s.token),orgId=useSession(s=>s.activeOrgId),userId=useSession(s=>s.user?.id),epoch=useSession(s=>s.epoch);return {token:token!,orgId:orgId!,userId:userId!,epoch};};
 const ensureScope=(s:{epoch:number})=>{if(useSession.getState().epoch!==s.epoch)throw new Error('Your workspace changed. Please retry.');};
 export const feedKey=(userId:string,orgId:string,epoch:number)=>['private',epoch,userId,orgId,'feed'] as const;
+export const reelsKey=(userId:string,orgId:string,epoch:number)=>['private',epoch,userId,orgId,'reels'] as const;
+const contentKey=(kind:'home'|'reels',s:{userId:string;orgId:string;epoch:number})=>(kind==='reels'?reelsKey:feedKey)(s.userId,s.orgId,s.epoch);
 export const useFeed=()=>{
   const token=useSession(s=>s.token), userId=useSession(s=>s.user?.id), orgId=useSession(s=>s.activeOrgId), epoch=useSession(s=>s.epoch);
   return useInfiniteQuery({
@@ -14,19 +16,28 @@ export const useFeed=()=>{
     getNextPageParam:page=>page.nextPage??undefined,
   });
 };
+export const useReels=(enabled:boolean)=>{
+  const s=useScope();
+  return useInfiniteQuery({
+    queryKey:contentKey('reels',s),enabled:!!(enabled&&s.token&&s.orgId&&s.userId),
+    initialPageParam:1,staleTime:0,gcTime:60000,
+    queryFn:({pageParam,signal})=>connectApi.reels(s.token,s.orgId,pageParam,signal),
+    getNextPageParam:page=>page.nextPage??undefined,
+  });
+};
 export const useCreatePost=()=>{
   const qc=useQueryClient(),s=useScope();
   return useMutation({
-    mutationFn:async(draft:PostDraft)=>{ensureScope(s);const key=feedKey(s.userId,s.orgId,s.epoch);return {post:await connectApi.create(s.token,s.orgId,draft),key,epoch:s.epoch};},
+    mutationFn:async(draft:PostDraft)=>{ensureScope(s);const key=contentKey(draft.type==='reel'?'reels':'home',s);return {post:await connectApi.create(s.token,s.orgId,draft),key,epoch:s.epoch};},
     onSuccess:({key,epoch})=>{if(useSession.getState().epoch===epoch)void qc.invalidateQueries({queryKey:key});},
   });
 };
-export const useLike=()=>{
+export const useLike=(kind:'home'|'reels'='home')=>{
   const qc=useQueryClient(),s=useScope();
   return useMutation({
     mutationFn:async({postId,liked}:{postId:string;liked:boolean})=>{ensureScope(s);return {postId,...await connectApi.like(s.token,s.orgId,postId,liked),epoch:s.epoch};},
     onMutate:async({postId,liked})=>{
-      ensureScope(s);const key=feedKey(s.userId,s.orgId,s.epoch);
+      ensureScope(s);const key=contentKey(kind,s);
       await qc.cancelQueries({queryKey:key});
       const previous=qc.getQueryData<InfiniteData<FeedPage>>(key)?.pages.flatMap(p=>p.posts).find(p=>p.id===postId);
       if(useSession.getState().epoch===s.epoch)qc.setQueryData<InfiniteData<FeedPage>>(key,old=>old&&({...old,pages:old.pages.map(page=>({...page,posts:page.posts.map(p=>p.id===postId?{...p,isLiked:liked,likeCount:Math.max(0,p.likeCount+Number(liked)-Number(p.isLiked))}:p)}))}));
@@ -51,7 +62,7 @@ export const useComment=(postId:string)=>{
   const qc=useQueryClient(),s=useScope();
   return useMutation({
     mutationFn:async(text:string)=>{ensureScope(s);return {comment:await connectApi.comment(s.token,s.orgId,postId,text),s};},
-    onSuccess:({s})=>{if(useSession.getState().epoch===s.epoch){void qc.invalidateQueries({queryKey:commentKey(s.userId,s.orgId,s.epoch,postId)});void qc.invalidateQueries({queryKey:feedKey(s.userId,s.orgId,s.epoch)});}},
+    onSuccess:({s})=>{if(useSession.getState().epoch===s.epoch){void qc.invalidateQueries({queryKey:commentKey(s.userId,s.orgId,s.epoch,postId)});void qc.invalidateQueries({queryKey:feedKey(s.userId,s.orgId,s.epoch)});void qc.invalidateQueries({queryKey:reelsKey(s.userId,s.orgId,s.epoch)});}},
   });
 };
 export const shouldRetry=(failureCount:number,error:unknown)=>{const status=statusOf(error);return failureCount<1&&(!status||status>=500);};

@@ -42,6 +42,8 @@ export async function privateVideoBlob(orgId:string,postId:string,token:string,s
   return response.blob();
 }
 export const previewBackendReady=(info:ApiInfo)=>info.phase>=4&&(info.previewRevision??0)>=2;
+export const reelsBackendReady=(info:ApiInfo)=>previewBackendReady(info)&&(info.reelsRevision??0)>=1 && !!info.reelLimits && Number.isInteger(info.reelLimits.minMs) && Number.isInteger(info.reelLimits.maxMs) && info.reelLimits.minMs>=1000 && info.reelLimits.maxMs<=60000 && info.reelLimits.minMs<=info.reelLimits.maxMs;
+export const reelsBackendWarning='Reels need the Phase 4B backend. Pull both Phase 4B branches and restart npm run demo.';
 export const previewBackendWarning='Video preview backend is outdated. Pull Phase 4A on the laptop, stop the old server, then restart npm run demo.';
 export const connectApi = {
   info: async (signal?: AbortSignal) => {
@@ -53,6 +55,7 @@ export const connectApi = {
   me: async (token: string, signal?: AbortSignal) => (await api.get<Session>('/auth/me',{headers:headers(token),signal})).data,
   username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,
   feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data,
+  reels: async (token:string,orgId:string,page:number,signal?:AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/reels',{params:{page},headers:headers(token),signal})).data,
   post: async (token:string,orgId:string,postId:string,signal?:AbortSignal) => (await api.get<{post:Post}>(postPath(orgId,postId),{headers:headers(token),signal})).data.post,
   videoPreview: async (token:string,orgId:string,postId:string,signal?:AbortSignal)=>
     (await api.get<VideoPreviewMetadata>(postPath(orgId,postId)+'/preview',{headers:headers(token),signal,timeout:45000})).data,
@@ -63,6 +66,8 @@ export const connectApi = {
       // before publishing rather than creating a post with no cover/duration.
       const info=await connectApi.info();
       if(!previewBackendReady(info))throw new ApiError(previewBackendWarning,409);
+      if(draft.type==='reel'&&!reelsBackendReady(info))throw new ApiError(reelsBackendWarning,409);
+      if(!['video','reel'].includes(draft.type))throw new ApiError('Choose Video or Reel before publishing.',400);
       const video=draft.video,form=new FormData();
       form.append('caption',draft.caption);form.append('audience',draft.audience);
       if(video.coverMs!==undefined)form.append('coverMs',String(video.coverMs));
@@ -72,7 +77,7 @@ export const connectApi = {
       }else form.append('video',{uri:video.uri,name:video.name,type:video.mimeType} as unknown as Blob);
       const config={headers:process.env.EXPO_OS==='web'?headers(token):{...headers(token),'Content-Type':'multipart/form-data'},timeout:120000,
         onUploadProgress:({loaded,total}:{loaded:number;total?:number})=>draft.onUploadProgress?.(total&&total>0?Math.min(100,Math.round(loaded/total*100)):null)};
-      return (await api.post<{post:Post}>(orgPath(orgId)+'/posts/video',form,config)).data.post;
+      return (await api.post<{post:Post}>(orgPath(orgId)+(draft.type==='reel'?'/posts/reel':'/posts/video'),form,config)).data.post;
     }
     if (!draft.photo) return (await api.post<{post:Post}>(orgPath(orgId)+'/posts',values,{headers:headers(token)})).data.post;
     const form = new FormData();

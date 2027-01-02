@@ -12,7 +12,7 @@ import { photoSource,posterSource,connectApi } from '../../connect/api';
 import { colors,font,radius,space } from '../../connect/theme';
 import { Avatar,Chip } from './ui';
 
-const labels={text:'Update',photo:'Memory',meme:'Meme',achievement:'Achievement',event:'Event',announcement:'Announcement',video:'Video'};
+const labels={text:'Update',photo:'Memory',meme:'Meme',achievement:'Achievement',event:'Event',announcement:'Announcement',video:'Video',reel:'Reel'};
 function relativeTime(iso:string){
   const minutes=Math.max(0,Math.floor((Date.now()-new Date(iso).getTime())/60000));
   if(!Number.isFinite(minutes))return '';
