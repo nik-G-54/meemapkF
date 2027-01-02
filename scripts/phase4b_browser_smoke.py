@@ -53,6 +53,9 @@ with sync_playwright() as p:
         create('team','My team · Development','Development team reel','Publish to Development team')
         page.get_by_text('Team · Development · 0:04',exact=True).wait_for()
         print('TEAM REEL: actual upload, cover, audience and duration, muted autoplay PASS',flush=True)
+        # The actual video element must occupy the same viewport as the reel,
+        # not render at its intrinsic MP4 pixel size over the cover.
+        dims=page.locator('video').bounding_box();assert dims['width']>=380 and dims['height']>=650,dims
         page.screenshot(path=str(out/'team-reel.png'))
         create('community','Entire organization','Organization reel','Publish to community')
         print('SECOND REEL: actual upload, dedicated feed and autoplay PASS',flush=True)
@@ -69,7 +72,14 @@ with sync_playwright() as p:
         page.get_by_role('button',name='Unmute reel',exact=True).click()
         page.wait_for_function("!document.querySelector('video').muted")
         page.get_by_role('button',name='Mute reel',exact=True).click()
-        print('ONE VISIBLE PLAYER, PAGE NAVIGATION, PAUSE/PLAY AND MUTE PASS',flush=True)
+        # Exercise physical browser scrolling in addition to accessible controls.
+        page.mouse.move(190,300);page.mouse.wheel(0,-750)
+        page.get_by_text('1 / 2',exact=True).wait_for(timeout=15000)
+        active_clip()
+        page.mouse.move(190,300);page.mouse.wheel(0,750)
+        page.get_by_text('2 / 2',exact=True).wait_for(timeout=15000)
+        active_clip()
+        print('ONE VISIBLE PLAYER, VIEWPORT SCROLL, PAGE NAVIGATION, PAUSE/PLAY AND MUTE PASS',flush=True)
         # Click the active card rather than a virtualized neighbor.
         card=page.get_by_label('Reel by Aarav Sharma',exact=True).filter(has_text='Development team reel')
         card.get_by_role('button',name='Like reel',exact=True).click()

@@ -54,7 +54,7 @@ function MountedPlayer({source,retry}:{source:VideoSource;retry:()=>void}){
     else {setPaused(false);if(AppState.currentState==='active')player.play();}
   };
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-    <VideoView accessibilityLabel="Active reel video" player={player} style={StyleSheet.absoluteFill} contentFit="contain" surfaceType="textureView" nativeControls={false} allowsPictureInPicture={false} fullscreenOptions={{enable:false}}/>
+    <VideoView accessibilityLabel="Active reel video" player={player} style={styles.video} contentFit="contain" surfaceType="textureView" nativeControls={false} allowsPictureInPicture={false} fullscreenOptions={{enable:false}}/>
     {status==='error'?<View pointerEvents="box-none" style={styles.center}><MediaError message="Could not play this clip." onRetry={retry}/></View>:status!=='readyToPlay'?<View pointerEvents="none" style={styles.center}><ActivityIndicator accessibilityLabel="Buffering reel" color={colors.white} size="large"/></View>:null}
     <View style={styles.controls}>
       <Pressable accessibilityRole="button" accessibilityLabel={isPlaying?'Pause reel':'Play reel'} disabled={status!=='readyToPlay'} onPress={togglePlay} style={styles.button}><MaterialIcons name={isPlaying?'pause':'play-arrow'} size={24} color="white"/></Pressable>
@@ -66,6 +66,9 @@ function MediaError({message,onRetry}:{message:string;onRetry:()=>void}){
   return <View style={styles.error}><Text style={styles.errorText}>{message}</Text><Pressable accessibilityRole="button" accessibilityLabel="Retry reel playback" onPress={onRetry} style={styles.button}><MaterialIcons name="refresh" size={24} color="white"/></Pressable></View>;
 }
 const styles=StyleSheet.create({
+  // Web video is a replaced element: explicit dimensions prevent intrinsic
+  // pixel-sized playback from being drawn over a full-size cover.
+  video:{position:'absolute',left:0,top:0,width:'100%',height:'100%',backgroundColor:'#0B1C1B'},
   center:{...StyleSheet.absoluteFill,alignItems:'center',justifyContent:'center'},
   controls:{position:'absolute',left:16,bottom:182,flexDirection:'row',gap:8},
   button:{minWidth:46,height:46,borderRadius:23,backgroundColor:'rgba(10,33,30,0.86)',borderColor:'rgba(255,255,255,0.25)',borderWidth:1,alignItems:'center',justifyContent:'center'},

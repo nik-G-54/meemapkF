@@ -1,6 +1,8 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {AppState,FlatList,Pressable,StyleSheet,Text,View,type NativeScrollEvent,type NativeSyntheticEvent} from 'react-native';
+import {AppState,FlatList,Pressable,StyleSheet,Text,View,useWindowDimensions,type NativeScrollEvent,type NativeSyntheticEvent} from 'react-native';
 import {router,useFocusEffect,useLocalSearchParams} from 'expo-router';
+import {useHeaderHeight} from 'expo-router/react-navigation';
+import {useBottomTabBarHeight} from 'expo-router/js-tabs';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {Image} from 'expo-image';
 import {useQuery} from '@tanstack/react-query';
@@ -26,7 +28,11 @@ function PrivateReels({token,organization}:{token:string;organization:string}){
   const info=useQuery({queryKey:['connect-info',API_BASE_URL],queryFn:({signal})=>connectApi.info(signal),retry:false});
   const ready=!!info.data&&reelsBackendReady(info.data);
   const lastPage=useRef(0);
-  const [height,setHeight]=useState(0),[visibleIndex,setVisibleIndex]=useState<number|null>(0),[pageIndex,setPageIndex]=useState(0);
+  const [measuredHeight,setMeasuredHeight]=useState(0),[visibleIndex,setVisibleIndex]=useState<number|null>(0),[pageIndex,setPageIndex]=useState(0);
+  const window=useWindowDimensions(),headerHeight=useHeaderHeight(),tabHeight=useBottomTabBarHeight();
+  // A newly remounted web tab can miss its first layout event while hidden.
+  // Navigator dimensions supply the correct starting viewport; actual layout wins.
+  const height=measuredHeight||Math.max(1,Math.floor(window.height-headerHeight-tabHeight));
   const [focused,setFocused]=useState(false),[foreground,setForeground]=useState(AppState.currentState==='active');
   const [accessGeneration,setAccessGeneration]=useState(0),[approvedGeneration,setApprovedGeneration]=useState(-1);
   const verified=focused&&foreground&&approvedGeneration===accessGeneration;
@@ -67,9 +73,9 @@ function PrivateReels({token,organization}:{token:string;organization:string}){
   if(!posts.length)return <View style={styles.empty}><View style={styles.emptyIcon}><MaterialIcons name="movie" size={48} color={colors.primary}/></View><Text style={styles.emptyTitle}>Moments worth sharing</Text><Text style={styles.emptyText}>Share short clips with {organization}. Choose your organization, cohort or team as the audience.</Text><Button title="Create a reel" onPress={createReel}/><Button title="Refresh reels" kind="secondary" onPress={()=>void refresh()}/></View>;
   return <View style={styles.screen} onLayout={event=>{
     const next=Math.floor(event.nativeEvent.layout.height);
-    if(next>0&&next!==height){setHeight(next);setVisibleIndex(Math.min(lastPage.current,Math.max(0,posts.length-1)));}
+    if(next>0&&next!==measuredHeight){setMeasuredHeight(next);setVisibleIndex(Math.min(lastPage.current,Math.max(0,posts.length-1)));}
   }}>
-    {height>0&&focused&&foreground&&verified?<FlatList ref={list} data={posts} keyExtractor={item=>item.id} style={{height,width:'100%'}} initialScrollIndex={Math.min(pageIndex,posts.length-1)||undefined} removeClippedSubviews={false} extraData={[visibleIndex,focused,foreground,verified,like.isPending]}
+    {height>0&&focused&&foreground&&verified?<FlatList ref={list} data={posts} keyExtractor={item=>item.id} style={{flex:1,width:'100%'}} onLayout={event=>{const next=Math.floor(event.nativeEvent.layout.height);if(next>0&&next!==measuredHeight)setMeasuredHeight(next);}} initialScrollIndex={Math.min(pageIndex,posts.length-1)||undefined} removeClippedSubviews={false} extraData={[visibleIndex,focused,foreground,verified,like.isPending]}
       pagingEnabled snapToInterval={height} decelerationRate="fast" disableIntervalMomentum
       showsVerticalScrollIndicator={false} initialNumToRender={1} maxToRenderPerBatch={2} windowSize={3}
       getItemLayout={(_data,index)=>({length:height,offset:height*index,index})}
@@ -81,7 +87,7 @@ function PrivateReels({token,organization}:{token:string;organization:string}){
         showPoster={focused&&foreground&&verified}
         likeDisabled={like.isPending||!verified} onLike={()=>like.mutate({postId:item.id,liked:!item.isLiked})}
         onPrevious={()=>navigateTo(index-1)} onNext={()=>navigateTo(index+1)}/>}
-    />:focused&&foreground?<View style={styles.checking} accessibilityLabel={height<=0?'Measuring reel viewport':'Revalidating reel membership'}><Text style={styles.white}>Checking reel access…</Text></View>:null}
+    />:focused&&foreground?<View style={styles.checking} accessibilityLabel="Revalidating reel membership"><Text style={styles.white}>Checking reel access…</Text></View>:null}
     <View pointerEvents="box-none" style={styles.topBar}>
       <View style={styles.pagePill}><Text style={styles.pillText}>{Math.min(pageIndex+1,posts.length)} / {posts.length}{feed.hasNextPage?'+':''}</Text></View>
       <View style={styles.topButtons}>
