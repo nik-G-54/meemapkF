@@ -9,6 +9,8 @@ import { VideoCoverPicker } from '../../src/components/connect/video-cover-picke
 import { DraftVideoPreview } from '../../src/components/connect/draft-video-preview';
 import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
 import { useActiveMembership, useSession } from '../../src/connect/session-store';
+import {saveText,discardText,retryText,useOfflineScope,useOutbox} from '../../src/connect/offline';
+import {useConnection} from '../../src/connect/network';
 import { useCreatePost } from '../../src/connect/queries';
 import { Audience, Membership, PhotoDraft, PostType, VideoDraft, StudioMotion, StudioDraft } from '../../src/connect/types';
 import { API_BASE_URL,connectApi,displayError,reelsBackendReady,reelsBackendWarning,videoUploadLimit,studioBackendReady } from '../../src/connect/api';
@@ -24,6 +26,8 @@ export default function CreateScreen(){
 }
 function CreateDraft({membership,initialType}:{membership:Membership;initialType:PostType}){
   const mutation=useCreatePost();
+  const scope=useOfflineScope(),{rows,error:storageError}=useOutbox(scope),online=useConnection(s=>s.online),localOnly=useSession(s=>s.localOnly);
+  const [saving,setSaving]=useState(false),[localMessage,setLocalMessage]=useState('');
   const info=useQuery({queryKey:['connect-info',API_BASE_URL],queryFn:({signal})=>connectApi.info(signal),retry:false});
   const [audience,setAudience]=useState<Audience>('organization');
   const audiences=audienceChoices(membership);
@@ -72,8 +76,13 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
     else {setVideo(undefined);setCoverPicker(false);}
     if(next==='text')setPhoto(undefined);
   };
+  const textOnly=type==='text'&&!photo&&!video&&!artwork;
+  const saveLocal=async(queue:boolean)=>{
+    if(saving||!textOnly||!selected)return;setSaving(true);setError('');try{await saveText(scope,caption,audience,selected.group,queue);setLocalMessage(queue?'Text update queued. It will send when connected.':'Text draft saved on this device.');if(queue)setCaption('');}catch(e){setError(displayError(e));}finally{setSaving(false);}
+  };
   const publish=async()=>{
     setError('');
+    if(!online||localOnly){if(textOnly){await saveLocal(true);return;}setError('Reconnect before publishing media. Save a text draft while offline.');return;}
     if(!caption.trim()&&!photo&&!video&&!artwork){setError('Write something or attach media.');return;}
     if(video?.bytes&&video.bytes>maxBytes){setError('Choose an MP4 video up to '+maxMb+' MB.');return;}
     if(videoType&&!video&&!artwork){setError('Attach an MP4 video to continue.');return;}
@@ -88,6 +97,9 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
     }catch(e){setError(displayError(e));}finally{setProgress(null);}
   };
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    {!online||localOnly?<InlineError message="Offline · text updates can be queued; media requires a connection."/>:null}
+    {storageError?<InlineError message={storageError}/>:null}
+    {localMessage?<Text accessibilityLiveRegion="polite" style={styles.muted}>{localMessage}</Text>:null}
     <View style={styles.audience}><MaterialIcons name="lock-outline" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Sharing with {membership.organization.name}</Text><Text style={styles.muted}>Choose who can view your content.</Text></View></View>
     <View style={styles.audiencePanel}><Text style={styles.heading}>Audience</Text>{audiences.map(choice=><Pressable key={choice.value} accessibilityRole="radio" accessibilityLabel={choice.title} accessibilityState={{checked:audience===choice.value,disabled:mutation.isPending}} disabled={mutation.isPending} onPress={()=>setAudience(choice.value)} style={[styles.audienceChoice,audience===choice.value&&styles.selected]}><MaterialIcons name={choice.value==='organization'?'groups':choice.value==='cohort'?'school':'workspaces'} size={24} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>{choice.title}</Text><Text style={styles.muted}>{choice.detail}</Text></View><MaterialIcons name={audience===choice.value?'radio-button-checked':'radio-button-unchecked'} size={22} color={audience===choice.value?colors.primary:colors.muted}/></Pressable>)}</View>
     <Text style={styles.heading}>Post type</Text><View style={styles.types}>{options.map(o=><Pressable accessibilityRole="button" accessibilityState={{selected:type===o.type}} key={o.type} disabled={mutation.isPending} onPress={()=>selectType(o.type)} style={[styles.type,type===o.type&&styles.selected]}><MaterialIcons name={o.icon} size={22} color={type===o.type?colors.primary:colors.muted}/><Text style={styles.typeText}>{o.label}</Text></Pressable>)}</View>
@@ -119,8 +131,10 @@ function CreateDraft({membership,initialType}:{membership:Membership;initialType
     {isReel&&video?.durationMs&&(video.durationMs<limits.minMs||video.durationMs>limits.maxMs)?<InlineError message={'Estimated duration is outside '+reelRange+'. Choose another clip; the server validates the actual duration.'}/>:null}
     <Text style={styles.muted}>Share only media you have permission to share. Photos up to 4 MB; selected MP4 type up to {maxMb} MB.</Text>
     {mutation.isPending&&(video||artwork)?<View style={styles.uploadProgress}><Text accessibilityLiveRegion="polite" style={styles.heading}>{progress===null?'Uploading video…':progress===100?(artwork?'Rendering private reel…':'Generating video cover…'):'Uploading video · '+progress+'%'}</Text>{progress!==null?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:progress+'%'}]}/></View>:null}</View>:null}
+    {textOnly?<View style={styles.tools}><Button title="Save text draft" kind="secondary" busy={saving} onPress={()=>void saveLocal(false)}/>{online&&!localOnly?<Button title="Queue text update" kind="secondary" busy={saving} onPress={()=>void saveLocal(true)}/>:null}</View>:null}
+    {rows.length?<View style={styles.audiencePanel}><Text style={styles.heading}>Saved text and outbox</Text>{rows.map(row=><View key={row.id} style={styles.audienceChoice}><View style={{flex:1,gap:space.xs}}><Text style={styles.heading} numberOfLines={2}>{row.caption}</Text><Text style={styles.muted}>{row.state==='draft'?'Saved draft':row.state==='failed'?'Needs attention':'Pending sync'} · {row.audience}{row.expectedGroup?' · '+row.expectedGroup:''}</Text>{row.lastError?<Text style={styles.muted}>{row.lastError}</Text>:null}</View>{row.state==='draft'?<Button title="Restore" kind="secondary" onPress={()=>{setCaption(row.caption);setType('text');setPhoto(undefined);setVideo(undefined);setArtwork(undefined);const choice=audiences.find(c=>c.value===row.audience&&c.group===row.expectedGroup);setAudience(choice?.value??'organization');if(!choice)setError('The saved audience changed. Review before sending.');}}/>:row.state==='failed'?<Button title="Retry" kind="secondary" onPress={()=>void retryText(row).catch(e=>setError(displayError(e)))}/>:null}<Pressable accessibilityRole="button" accessibilityLabel="Discard saved update" onPress={()=>void discardText(scope,row.id).catch(e=>setError(displayError(e)))}><MaterialIcons name="delete-outline" size={26} color={colors.muted}/></Pressable></View>)}</View>:null}
     {error?<InlineError message={error}/>:null}
-    <Button title={audience==='organization'?'Publish to community':audience==='cohort'?'Publish to class of '+(selected?.group||'your cohort'):'Publish to '+(selected?.group||'your')+' team'} onPress={()=>void publish()} busy={mutation.isPending}/>
+    <Button title={!online||localOnly?'Queue text update':audience==='organization'?'Publish to community':audience==='cohort'?'Publish to class of '+(selected?.group||'your cohort'):'Publish to '+(selected?.group||'your')+' team'} onPress={()=>void publish()} busy={mutation.isPending||saving}/>
     {studio?<CanvasStudio visible={studio} mode={isReel?'reel':'post'} onClose={()=>setStudio(false)} onComplete={result=>{
       setVideo(undefined);
       if(isReel){setPhoto(undefined);setArtwork({image:{uri:result.imageUri,name:'reel-artwork.jpg',mimeType:'image/jpeg'},seconds:info.data?.studioDurations?.[0]??3,motion:'zoom'});setCaption(result.caption||caption);return;}

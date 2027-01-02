@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import type {OfflinePayload} from './offline-model';
 import { create, isAxiosError } from 'axios';
 import { Account, ApiInfo, Comment, FeedPage, LoginResponse, Post, PostDraft, Session, VideoPreviewMetadata } from './types';
 
@@ -61,6 +62,7 @@ export const connectApi = {
     if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 4A API.');
     return data;
   },
+  sendOffline:async(token:string,orgId:string,operation:OfflinePayload,signal?:AbortSignal)=>(await api.post<{post:Post;replayed:boolean}>(orgPath(orgId)+'/posts/offline',operation,{headers:headers(token),signal})).data,
   login: async (email: string, password: string) => (await api.post<LoginResponse>('/auth/login',{email,password})).data,
   me: async (token: string, signal?: AbortSignal) => (await api.get<Session>('/auth/me',{headers:headers(token),signal})).data,
   username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,

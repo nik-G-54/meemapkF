@@ -10,16 +10,17 @@ export const reelsKey=(userId:string,orgId:string,epoch:number)=>['private',epoc
 const contentKey=(kind:'home'|'reels',s:{userId:string;orgId:string;epoch:number})=>(kind==='reels'?reelsKey:feedKey)(s.userId,s.orgId,s.epoch);
 export const useFeed=()=>{
   const token=useSession(s=>s.token), userId=useSession(s=>s.user?.id), orgId=useSession(s=>s.activeOrgId), epoch=useSession(s=>s.epoch);
+  const localOnly=useSession(s=>s.localOnly);
   return useInfiniteQuery({
-    queryKey:feedKey(userId||'',orgId||'',epoch),enabled:!!(token&&orgId&&userId),initialPageParam:1,
+    queryKey:feedKey(userId||'',orgId||'',epoch),enabled:!!(token&&orgId&&userId&&!localOnly),initialPageParam:1,
     queryFn:({pageParam,signal})=>connectApi.feed(token!,orgId!,pageParam,signal),
     getNextPageParam:page=>page.nextPage??undefined,
   });
 };
 export const useReels=(enabled:boolean)=>{
-  const s=useScope();
+  const s=useScope(),localOnly=useSession(s=>s.localOnly);
   return useInfiniteQuery({
-    queryKey:contentKey('reels',s),enabled:!!(enabled&&s.token&&s.orgId&&s.userId),
+    queryKey:contentKey('reels',s),enabled:!!(enabled&&s.token&&s.orgId&&s.userId&&!localOnly),
     initialPageParam:1,staleTime:0,gcTime:60000,
     queryFn:({pageParam,signal})=>connectApi.reels(s.token,s.orgId,pageParam,signal),
     getNextPageParam:page=>page.nextPage??undefined,

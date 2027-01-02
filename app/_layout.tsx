@@ -6,6 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useSession } from '../src/connect/session-store';
 import { statusOf } from '../src/connect/api';
 import { shouldRetry } from '../src/connect/queries';
+import {useConnection,useNetworkLifecycle} from '../src/connect/network';
+import {useOfflineWorker} from '../src/connect/offline';
 import { colors } from '../src/connect/theme';
 
 const sessionError=(error:unknown)=>{if((statusOf(error)===401||statusOf(error)===403)&&useSession.getState().status==='authenticated')void useSession.getState().signOut();};
@@ -15,7 +17,9 @@ const client=new QueryClient({
 });
 useSession.subscribe((state,prior)=>{if(state.epoch!==prior.epoch){void client.cancelQueries({queryKey:['private']});client.removeQueries({queryKey:['private']});client.getMutationCache().clear();}});
 function Navigation(){
-  const status=useSession(s=>s.status),hydrate=useSession(s=>s.hydrate);
+  const status=useSession(s=>s.status),hydrate=useSession(s=>s.hydrate),localOnly=useSession(s=>s.localOnly);
+  const online=useConnection(s=>s.online);useNetworkLifecycle();useOfflineWorker();
+  useEffect(()=>{if(!localOnly||!online)return;const timer=setInterval(()=>{if(useSession.getState().localOnly&&useSession.getState().status==='authenticated')void hydrate();},3000);return ()=>clearInterval(timer);},[localOnly,online,hydrate]);
   useEffect(()=>{void hydrate();},[hydrate]);
   return <Stack screenOptions={{headerStyle:{backgroundColor:colors.surface},headerTintColor:colors.ink,headerShadowVisible:false,contentStyle:{backgroundColor:colors.bg}}}>
     <Stack.Protected guard={status!=='authenticated'}>
@@ -23,6 +27,8 @@ function Navigation(){
     </Stack.Protected>
     <Stack.Protected guard={status==='authenticated'}>
       <Stack.Screen name="(tabs)" options={{headerShown:false}}/>
+    </Stack.Protected>
+    <Stack.Protected guard={status==='authenticated'&&!localOnly&&online}>
       <Stack.Screen name="video" options={{title:'Private video'}}/>
       <Stack.Screen name="comments" options={{title:'Discussion',presentation:'modal'}}/>
     </Stack.Protected>

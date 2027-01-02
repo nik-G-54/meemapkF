@@ -7,6 +7,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {Image} from 'expo-image';
 import {useQuery} from '@tanstack/react-query';
 import {API_BASE_URL,connectApi,displayError,posterSource,reelsBackendReady,reelsBackendWarning} from '../../src/connect/api';
+import {useConnection} from '../../src/connect/network';
 import {useActiveMembership,useSession} from '../../src/connect/session-store';
 import {useLike,useReels} from '../../src/connect/queries';
 import {visibleReelIndex,canMountReelPlayer} from '../../src/connect/reel-playback';
@@ -20,7 +21,9 @@ import {ReelPlayer} from '../../src/components/connect/reel-player';
 const createReel=()=>router.navigate({pathname:'/(tabs)/create',params:{mode:'reel',request:String(Date.now())}});
 export default function ReelsScreen(){
   const membership=useActiveMembership(),token=useSession(s=>s.token),epoch=useSession(s=>s.epoch);
+  const online=useConnection(s=>s.online),localOnly=useSession(s=>s.localOnly);
   const {published}=useLocalSearchParams<{published?:string}>();
+  if(!online||localOnly)return <Notice title="Reels require a connection" detail="Private video is not stored offline."/>;
   if(!membership||!token)return <Notice title="No workspace selected"/>;
   return <PrivateReels key={epoch+':'+membership.organization.id+':'+(published||'')} organization={membership.organization.name} token={token}/>;
 }
