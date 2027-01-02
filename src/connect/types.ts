@@ -2,8 +2,8 @@ export interface Account { id: string; email: string; username: string }
 export interface Organization { id: string; name: string; slug: string; description: string }
 export interface Membership { id: string; organization: Organization; role: 'admin' | 'member'; cohort: string; team: string }
 export interface Session { user: Account; memberships: Membership[] }
-export interface LoginResponse extends Session { token: string }
-export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number; previewRevision?: number; reelsRevision?: number; reelLimits?: ReelLimits; mediaRevision?: number; mediaLimits?: {videoBytes:number;reelBytes:number;webBytes:number}; studioRevision?:number; offlineRevision?:number; studioDurations?:number[] }
+export interface LoginResponse extends Session { token: string; refreshToken?:string; expiresAt?:number }
+export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number; previewRevision?: number; reelsRevision?: number; reelLimits?: ReelLimits; mediaRevision?: number; mediaLimits?: {videoBytes:number;reelBytes:number;webBytes:number}; studioRevision?:number; offlineRevision?:number; authRevision?:number; studioDurations?:number[] }
 export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event' | 'announcement' | 'video' | 'reel';
 export interface ReelLimits { minMs:number; maxMs:number }
 export type Audience = 'organization' | 'cohort' | 'team';

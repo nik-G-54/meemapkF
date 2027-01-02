@@ -1,7 +1,9 @@
 import Constants from 'expo-constants';
 import type {OfflinePayload} from './offline-model';
 import { create, isAxiosError } from 'axios';
-import { Account, ApiInfo, Comment, FeedPage, LoginResponse, Post, PostDraft, Session, VideoPreviewMetadata } from './types';
+import {z} from 'zod';
+import {feedSchema,loginSchema,sessionSchema,offlineReceiptSchema} from './response-schema';
+import { Account, ApiInfo, Comment, LoginResponse, Post, PostDraft, VideoPreviewMetadata } from './types';
 
 const hostUri = Constants.expoConfig?.hostUri;
 const host = hostUri?.replace(/^https?:\/\//,'').split(':')[0];
@@ -9,9 +11,29 @@ const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 // Deliberately no fallback to the old public production API.
 export const API_BASE_URL = configured || `http://${host || 'localhost'}:5000/api/connect`;
 const api = create({ baseURL: API_BASE_URL, timeout: 20000 });
+let recoverAccess:((token:string)=>Promise<string|null>)|undefined;
+export const configureAuthRecovery=(handler:typeof recoverAccess)=>{recoverAccess=handler;};
+api.interceptors.response.use(response=>response,async error=>{
+  if(!isAxiosError(error)||error.response?.status!==401||!error.config||!recoverAccess)throw error;
+  const config=error.config as typeof error.config&{meemRetried?:boolean};
+  const auth=config.headers.get('Authorization');
+  if(typeof auth!=='string'||!auth.startsWith('Bearer ')||config.meemRetried||config.signal?.aborted)throw error;
+  const next=await recoverAccess(auth.slice(7));
+  if(!next||config.signal?.aborted)throw error;
+  // Multipart streams cannot safely be replayed automatically.
+  if(typeof FormData!=='undefined'&&config.data instanceof FormData)
+    throw new ApiError('Session renewed. Please publish your media again.',409);
+  config.meemRetried=true;config.headers.set('Authorization','Bearer '+next);
+  return api.request(config);
+});
 const headers = (token?: string): Record<string,string> => token ? { Authorization: `Bearer ${token}` } : {};
 export class ApiError extends Error {
   constructor(message: string, public status = 0) { super(message); this.name = 'ApiError'; }
+}
+function parsed<T>(schema:z.ZodType<T>,value:unknown):T{
+  const result=schema.safeParse(value);
+  if(!result.success)throw new ApiError('Unexpected server response. Update both app and backend.',502);
+  return result.data;
 }
 export function displayError(error: unknown) {
   if (isAxiosError(error)) {
@@ -62,12 +84,14 @@ export const connectApi = {
     if (data.app !== 'meem-connect') throw new ApiError('This is not a Meem Connect backend. Start the Meem Connect Phase 4A API.');
     return data;
   },
-  sendOffline:async(token:string,orgId:string,operation:OfflinePayload,signal?:AbortSignal)=>(await api.post<{post:Post;replayed:boolean}>(orgPath(orgId)+'/posts/offline',operation,{headers:headers(token),signal})).data,
-  login: async (email: string, password: string) => (await api.post<LoginResponse>('/auth/login',{email,password})).data,
-  me: async (token: string, signal?: AbortSignal) => (await api.get<Session>('/auth/me',{headers:headers(token),signal})).data,
+  sendOffline:async(token:string,orgId:string,operation:OfflinePayload,signal?:AbortSignal)=>parsed(offlineReceiptSchema,(await api.post(orgPath(orgId)+'/posts/offline',operation,{headers:headers(token),signal})).data),
+  login: async (email: string, password: string) => parsed(loginSchema,(await api.post('/auth/login',{email,password})).data),
+  refresh:async(refreshToken:string):Promise<LoginResponse>=>parsed(loginSchema,(await api.post('/auth/refresh',{refreshToken})).data),
+  logout:async(refreshToken:string)=>{await api.post('/auth/logout',{refreshToken});},
+  me: async (token: string, signal?: AbortSignal) => parsed(sessionSchema,(await api.get('/auth/me',{headers:headers(token),signal})).data),
   username: async (token: string, username: string) => (await api.patch<{user:Account}>('/auth/username',{username},{headers:headers(token)})).data.user,
-  feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data,
-  reels: async (token:string,orgId:string,page:number,signal?:AbortSignal) => (await api.get<FeedPage>(orgPath(orgId)+'/reels',{params:{page},headers:headers(token),signal})).data,
+  feed: async (token: string, orgId: string, page: number, signal?: AbortSignal) => parsed(feedSchema,(await api.get(orgPath(orgId)+'/feed',{params:{page},headers:headers(token),signal})).data),
+  reels: async (token:string,orgId:string,page:number,signal?:AbortSignal) => parsed(feedSchema,(await api.get(orgPath(orgId)+'/reels',{params:{page},headers:headers(token),signal})).data),
   post: async (token:string,orgId:string,postId:string,signal?:AbortSignal) => (await api.get<{post:Post}>(postPath(orgId,postId),{headers:headers(token),signal})).data.post,
   videoPreview: async (token:string,orgId:string,postId:string,signal?:AbortSignal)=>
     (await api.get<VideoPreviewMetadata>(postPath(orgId,postId)+'/preview',{headers:headers(token),signal,timeout:45000})).data,
