@@ -1,16 +1,20 @@
 # Meem Connect
 **Your people. Your space.** A private organizational social platform inspired by the problem of scattered college-society memories, updates and photos. BDCOE is the motivating example; demo content is entirely fictional and not an official deployment.
 
-## Phase 4B — Private Reels
+## Phase 5D — engineering release candidate
+
+Offline text outbox (SQLite), network-aware lifecycle, revocable JWT sessions with refresh rotation, Jest/RNTL, Zod response validation, release profiles and CI. See [Phase 5 engineering report and device checklist](docs/MEEM_CONNECT_PHASE5.md). Expo Go remains supported. External cloud services and real-device Phase 5 acceptance are pending.
+
+## Phase 4B — Private Reels (historical checkpoint)
 A dedicated vertical reel feed for short MP4 clips, with organization/cohort/team audiences, protected covers, server-measured duration, autoplay only in the active viewport, mute, likes and comments. Long-form videos remain in Home. See [Phase 4B implementation and manual acceptance checklist](docs/MEEM_CONNECT_PHASE4B.md). No additional SDK/native dependencies.
 
 ![Phase 4B private reel — actual browser, synthetic test video](docs/screenshots/phase4b-reel-web.png)
 
 ## Run the interview MVP
-Use **both** Phase 4B branches (this mobile client no longer uses the old hosted public MemeReels API). On a laptop, open two terminals:
+Use **both** Phase 5D branches (this mobile client no longer uses the old hosted public MemeReels API). On a laptop, open two terminals:
 ```bash
 # Terminal 1 — backend
-git clone -b interview/meem-connect-phase-4b https://github.com/nik-G-54/meemapk.git MeemConnect-backend
+git clone -b interview/meem-connect-phase-5d https://github.com/nik-G-54/meemapk.git MeemConnect-backend
 cd MeemConnect-backend
 # Install once on Ubuntu/Debian if FFmpeg is missing:
 sudo apt update && sudo apt install ffmpeg
@@ -19,16 +23,16 @@ npm run demo
 ```
 ```bash
 # Terminal 2 — mobile
-git clone -b interview/meem-connect-phase-4b https://github.com/nik-G-54/meemapkF.git MeemConnect-mobile
+git clone -b interview/meem-connect-phase-5d https://github.com/nik-G-54/meemapkF.git MeemConnect-mobile
 cd MeemConnect-mobile
 npm ci
 npx expo start --lan --clear
 ```
 Scan QR in Expo Go; phone and laptop must be on the same trusted Wi-Fi. If automatic host detection fails, copy .env.example to .env and set `EXPO_PUBLIC_API_URL=http://YOUR_LAPTOP_LAN_IP:5000/api/connect`; restart Metro. Open http://YOUR_LAPTOP_LAN_IP:5000/api/health on phone to diagnose. Use the laptop's Wi-Fi IP, not localhost. This is an isolated HTTP LAN demo; real deployments need HTTPS. No paid service, APK or cloud deployment is required.
 
-Demo accounts appear on the login screen after the new backend responds. Tap a fictional account then sign in. All four demo accounts use MeemDemo2027! (demo mode only). Data and JWT sessions reset when the demo server restarts. Do not upload real personal or organizational material. Mongo mode and isolated seeding instructions are in the [backend README](https://github.com/nik-G-54/meemapk/tree/interview/meem-connect-phase-4b).
+Demo accounts appear on the login screen after the new backend responds. Tap a fictional account then sign in. All four demo accounts use MeemDemo2027! (demo mode only). Data and JWT sessions reset when the demo server restarts. Do not upload real personal or organizational material. Mongo mode and isolated seeding instructions are in the [backend README](https://github.com/nik-G-54/meemapk/tree/interview/meem-connect-phase-5d).
 
-## Working scope
+## Working scope (Phase 4B historical baseline — see Phase 4C/4D/5 docs for expansions)
 - Signed-in organization feed, distinct loading/failure/empty/refresh states, pagination/FlashList.
 - Text/photo/meme/achievement/event-type posts (event type is a post category, not an event calendar).
 - Protected photo access using bearer headers and disabled disk cache.

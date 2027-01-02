@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import {recordDiagnostic} from './diagnostics';
 import type {OfflinePayload} from './offline-model';
 import { create, isAxiosError } from 'axios';
 import {z} from 'zod';
@@ -14,6 +15,7 @@ const api = create({ baseURL: API_BASE_URL, timeout: 20000 });
 let recoverAccess:((token:string)=>Promise<string|null>)|undefined;
 export const configureAuthRecovery=(handler:typeof recoverAccess)=>{recoverAccess=handler;};
 api.interceptors.response.use(response=>response,async error=>{
+  if(isAxiosError(error)&&error.code!=='ERR_CANCELED'){if(!error.response)recordDiagnostic('network_failure');else if(error.response.status>=500)recordDiagnostic('http_failure');}
   if(!isAxiosError(error)||error.response?.status!==401||!error.config||!recoverAccess)throw error;
   const config=error.config as typeof error.config&{meemRetried?:boolean};
   const auth=config.headers.get('Authorization');

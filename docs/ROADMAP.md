@@ -8,4 +8,8 @@
 - **Phase 4C:** longer video uploads, private media storage, background processing and secure delivery; no public media links.
 - **Phase 4D:** photo/sticker artwork to short video, preview and publish; animated exports and media processing.
 - **Later community features:** event albums, opportunities, polls and group governance; expand announcements.
-- **Phase 5:** invite flows, notifications, offline drafts, CI/E2E, metrics and monitoring; selected original creative enhancements.
+- **Phase 5A:** offline text drafts and durable outbox, NetInfo, SQLite, idempotent server replay; native acceptance pending.
+- **Phase 5B:** Jest/RNTL, prepared Maestro flow, reproducible synthetic API benchmark; device performance pending.
+- **Phase 5C:** access/refresh session lifecycle, response schemas, rate limits, CORS, MongoDB integration harness; actual DB/TLS pending.
+- **Phase 5D:** error boundary, redacted counters, CI and EAS profiles, local release candidate and acceptance checklist. External build, OTA, hosted monitoring and real-device testing remain pending.
+- **Deferred:** real invitation/provisioning and push notifications, distributed jobs and rate limiting, object storage, production moderation and privacy/compliance review.

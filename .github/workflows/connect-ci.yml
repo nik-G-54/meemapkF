@@ -1,0 +1,36 @@
+name: Meem Connect mobile CI
+on:
+  workflow_dispatch:
+  push:
+    branches: ['interview/meem-connect-phase-5d']
+  pull_request:
+    branches: ['interview/meem-connect-phase-5d']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_PUBLIC_API_URL: http://127.0.0.1:5000/api/connect
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:editor
+      - run: npm run test:ui
+      - run: npx expo export --platform android --output-dir dist-android
+      - run: npx expo export --platform web --output-dir dist-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expo-bundles-not-signed
+          path: |
+            dist-android/
+            dist-web/
+          retention-days: 7

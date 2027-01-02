@@ -8,6 +8,7 @@ import { statusOf } from '../src/connect/api';
 import { shouldRetry } from '../src/connect/queries';
 import {useConnection,useNetworkLifecycle} from '../src/connect/network';
 import {useOfflineWorker} from '../src/connect/offline';
+import {ErrorBoundary} from '../src/components/connect/ErrorBoundary';
 import { colors } from '../src/connect/theme';
 
 const sessionError=(error:unknown)=>{if((statusOf(error)===401||statusOf(error)===403)&&useSession.getState().status==='authenticated')void useSession.getState().signOut();};
@@ -39,4 +40,4 @@ function Navigation(){
     </Stack.Protected>
   </Stack>;
 }
-export default function RootLayout(){return <GestureHandlerRootView style={{flex:1}}><QueryClientProvider client={client}><StatusBar style="dark"/><Navigation/></QueryClientProvider></GestureHandlerRootView>;}
+export default function RootLayout(){return <GestureHandlerRootView style={{flex:1}}><QueryClientProvider client={client}><StatusBar style="dark"/><ErrorBoundary><Navigation/></ErrorBoundary></QueryClientProvider></GestureHandlerRootView>;}

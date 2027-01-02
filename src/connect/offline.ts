@@ -7,6 +7,7 @@ import {API_BASE_URL,connectApi,displayError,statusOf} from './api';
 import {useSession} from './session-store';
 import {useConnection} from './network';
 import {feedKey} from './queries';
+import {recordDiagnostic} from './diagnostics';
 
 let working:string|undefined;
 const listeners=new Set<()=>void>();
@@ -53,6 +54,7 @@ export function useOfflineWorker(){
         }catch(error){
           if(disposed||controller.signal.aborted)return;
           const status=statusOf(error);
+          recordDiagnostic('offline_retry');
           if(status===401){await useSession.getState().signOut();return;}
           await storage.put({...row,...retryDecision(row.attempts,status,Date.now(),Math.random()*1000),lastError:displayError(error).slice(0,200)});
         }
