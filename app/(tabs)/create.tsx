@@ -19,22 +19,19 @@ import { Button, Chip, InlineError } from '../../src/components/connect/ui';
 const options:{type:PostType;label:string;icon:React.ComponentProps<typeof MaterialIcons>['name']}[]=[{type:'text',label:'Update',icon:'notes'},{type:'photo',label:'Photo',icon:'photo-library'},{type:'achievement',label:'Win',icon:'emoji-events'},{type:'event',label:'Memory',icon:'event'},{type:'video',label:'Video',icon:'videocam'},{type:'reel',label:'Reel',icon:'movie'}];
 export default function CreateScreen(){
   const membership=useActiveMembership(),epoch=useSession(s=>s.epoch);
-  return membership?<CreateDraft key={membership.id+':'+epoch} membership={membership}/>:null;
+  const {mode,request}=useLocalSearchParams<{mode?:string;request?:string}>();
+  return membership?<CreateDraft key={membership.id+':'+epoch+':'+(request||'')} membership={membership} initialType={mode==='reel'?'reel':'text'}/>:null;
 }
-function CreateDraft({membership}:{membership:Membership}){
+function CreateDraft({membership,initialType}:{membership:Membership;initialType:PostType}){
   const mutation=useCreatePost();
-  const {mode}=useLocalSearchParams<{mode?:string}>();
   const info=useQuery({queryKey:['connect-info',API_BASE_URL],queryFn:({signal})=>connectApi.info(signal),retry:false});
   const [audience,setAudience]=useState<Audience>('organization');
   const audiences=audienceChoices(membership);
   const selected=audiences.find(value=>value.value===audience);
-  const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>('text'),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[coverPicker,setCoverPicker]=useState(false),[error,setError]=useState('');
+  const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>(initialType),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[coverPicker,setCoverPicker]=useState(false),[error,setError]=useState('');
   const isReel=type==='reel',videoType=type==='video'||isReel;
   const limits=info.data?.reelLimits??{minMs:3000,maxMs:60000};
   const reelRange=limits.minMs/1000+'–'+limits.maxMs/1000+' seconds';
-  useEffect(()=>{
-    if(mode==='reel'&&!mutation.isPending){setType('reel');setPhoto(undefined);setCoverPicker(false);router.setParams({mode:''});}
-  },[mode,mutation.isPending]);
   const videoUri=video?.uri;
   const updateVideoDuration=useCallback((uri:string,durationMs:number)=>{
     setVideo(current=>current&&current.uri===uri&&current.durationMs!==durationMs?{...current,durationMs}:current);
@@ -83,8 +80,8 @@ function CreateDraft({membership}:{membership:Membership}){
     if(type==='announcement'&&membership.role!=='admin'){setError('Only organization admins can publish announcements.');return;}
     try{
       setProgress(null);
-      await mutation.mutateAsync({caption:caption.trim(),type,audience,photo,video,onUploadProgress:setProgress});
-      setCaption('');setPhoto(undefined);setVideo(undefined);setType('text');setAudience('organization');setCoverPicker(false);router.navigate(isReel?'/(tabs)/reels':'/(tabs)');
+      const result=await mutation.mutateAsync({caption:caption.trim(),type,audience,photo,video,onUploadProgress:setProgress});
+      setCaption('');setPhoto(undefined);setVideo(undefined);setType('text');setAudience('organization');setCoverPicker(false);if(isReel)router.navigate({pathname:'/(tabs)/reels',params:{published:result.post.id}});else router.navigate('/(tabs)');
     }catch(e){setError(displayError(e));}finally{setProgress(null);}
   };
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
