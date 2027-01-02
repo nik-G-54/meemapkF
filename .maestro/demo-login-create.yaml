@@ -1,0 +1,35 @@
+# Run only against the isolated demo backend on a preview build, not production.
+appId: com.meemconnect.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Sign in to your community"
+- scrollUntilVisible:
+    element: "Aarav · 2028 / Development"
+    direction: DOWN
+- tapOn: "Aarav · 2028 / Development"
+- scrollUntilVisible:
+    element: "Sign in"
+    direction: UP
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Community feed"
+    timeout: 30000
+- tapOn: "Create"
+- tapOn: "Post caption"
+- inputText: "Maestro synthetic update"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Queue text update"
+    direction: DOWN
+- tapOn: "Queue text update"
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Maestro synthetic update"
+    timeout: 30000
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Sign out / switch account"
+    direction: DOWN
+- tapOn: "Sign out / switch account"
+- assertVisible: "Sign in to your community"
