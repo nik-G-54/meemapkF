@@ -9,10 +9,16 @@ export function useNetworkLifecycle(){
   useEffect(()=>{
     // LAN demo may be reachable without internet access. Treat loss of link as offline
     // and let HTTP failures drive retry/backoff when a connected server is unavailable.
-    const unsubscribe=NetInfo.addEventListener(state=>{
-      const online=state.isConnected!==false;
-      onlineManager.setOnline(online);useConnection.setState({online});
-    });
+    const update=(online:boolean)=>{onlineManager.setOnline(online);useConnection.setState({online});};
+    const browser=Platform.OS==='web'&&typeof window!=='undefined'&&typeof navigator!=='undefined';
+    const onBrowserLink=()=>update(navigator.onLine);
+    // Some browsers expose navigator.connection but do not emit its change
+    // event on network loss. Subscribe directly to online/offline on web.
+    let unsubscribe:()=>void;
+    if(browser){
+      window.addEventListener('online',onBrowserLink);window.addEventListener('offline',onBrowserLink);onBrowserLink();
+      unsubscribe=()=>{window.removeEventListener('online',onBrowserLink);window.removeEventListener('offline',onBrowserLink);};
+    }else unsubscribe=NetInfo.addEventListener(state=>update(state.isConnected!==false));
     const sub=AppState.addEventListener('change',state=>{
       const foreground=state==='active';useConnection.setState({foreground});
       if(Platform.OS!=='web')focusManager.setFocused(foreground);

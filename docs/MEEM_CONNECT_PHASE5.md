@@ -34,3 +34,9 @@ Keep Expo Go for interview. EAS build requires Expo account/project ownership, H
 - OTA is not enabled: link project, install SDK-compatible expo-updates, configure update URL, runtimeVersion and channels through EAS Update, test preview first; rebuild when native dependencies change. Runtime policy is appVersion.
 - After selecting a monitoring account, add compatible @sentry/react-native or preferred SDK in a separate release with consent/privacy approval, beforeSend allowlist, PII/breadcrumb disabling, and test synthetic crash. No secrets or DSN committed, no real events sent.
 - Before real users: explicit privacy/security review, Mongo replica/backup and encryption, private durable media with orphan reconciliation/quota, distributed rate limiting/job queue, HTTPS proxy with direct port blocked, malware inspection, production onboarding and revocation, observability and real device performance measurement.
+
+## Verified final checkpoint (2027-01-02)
+- Backend full serial suite: 83 passed, zero failed, one explicitly skipped live-Mongo integration (84 total).
+- Frontend: 14 Node model tests, 8 Jest tests, TypeScript and ESLint passed.
+- Android Hermes and web exports succeeded. Actual browser: synthetic Studio artwork -> private 720×1280 MP4 playback, and offline text queue -> reconnect -> one visible post passed. Browser network emulation toggled navigator.onLine and dispatched link events; this is not an Android device test.
+- GitHub API CI first workflow run succeeded for backend. Mobile CI ran against the checkpoint; inspect Actions for latest status.
