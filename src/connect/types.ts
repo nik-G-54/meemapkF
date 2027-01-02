@@ -3,7 +3,7 @@ export interface Organization { id: string; name: string; slug: string; descript
 export interface Membership { id: string; organization: Organization; role: 'admin' | 'member'; cohort: string; team: string }
 export interface Session { user: Account; memberships: Membership[] }
 export interface LoginResponse extends Session { token: string }
-export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number; previewRevision?: number; reelsRevision?: number; reelLimits?: ReelLimits; mediaRevision?: number; mediaLimits?: {videoBytes:number;reelBytes:number;webBytes:number} }
+export interface ApiInfo { app: 'meem-connect'; demo: boolean; phase: number; previewRevision?: number; reelsRevision?: number; reelLimits?: ReelLimits; mediaRevision?: number; mediaLimits?: {videoBytes:number;reelBytes:number;webBytes:number}; studioRevision?:number; studioDurations?:number[] }
 export type PostType = 'text' | 'photo' | 'meme' | 'achievement' | 'event' | 'announcement' | 'video' | 'reel';
 export interface ReelLimits { minMs:number; maxMs:number }
 export type Audience = 'organization' | 'cohort' | 'team';
@@ -14,4 +14,6 @@ export interface FeedPage { posts: Post[]; nextPage: number | null }
 export interface Comment { id: string; author: Author; text: string; createdAt: string }
 export interface PhotoDraft { uri: string; name: string; mimeType: string; file?: File }
 export interface VideoDraft extends PhotoDraft { bytes?: number; durationMs?: number; coverMs?: number }
-export interface PostDraft { caption: string; type: PostType; audience: Audience; photo?: PhotoDraft; video?: VideoDraft; onUploadProgress?: (percent: number | null) => void }
+export type StudioMotion = 'still'|'zoom'|'pan';
+export interface StudioDraft {image:PhotoDraft;seconds:number;motion:StudioMotion}
+export interface PostDraft { caption: string; type: PostType; audience: Audience; photo?: PhotoDraft; video?: VideoDraft; studio?:StudioDraft; onUploadProgress?: (percent: number | null) => void }

@@ -50,6 +50,7 @@ export function videoUploadLimit(info:ApiInfo|undefined,type:string,web=process.
   const configured=type==='reel'?info.mediaLimits?.reelBytes:info.mediaLimits?.videoBytes;
   return typeof configured==='number'&&Number.isSafeInteger(configured)&&configured>=legacy&&configured<=max?configured:legacy;
 }
+export const studioBackendReady=(info:ApiInfo|undefined)=>!!info&&(info.studioRevision??0)>=1&&Array.isArray(info.studioDurations)&&info.studioDurations.length>0;
 export const previewBackendReady=(info:ApiInfo)=>info.phase>=4&&(info.previewRevision??0)>=2;
 export const reelsBackendReady=(info:ApiInfo)=>previewBackendReady(info)&&(info.reelsRevision??0)>=1 && !!info.reelLimits && Number.isInteger(info.reelLimits.minMs) && Number.isInteger(info.reelLimits.maxMs) && info.reelLimits.minMs>=1000 && info.reelLimits.maxMs<=60000 && info.reelLimits.minMs<=info.reelLimits.maxMs;
 export const reelsBackendWarning='Reels need the Phase 4B backend. Pull both Phase 4B branches and restart npm run demo.';
@@ -70,6 +71,20 @@ export const connectApi = {
     (await api.get<VideoPreviewMetadata>(postPath(orgId,postId)+'/preview',{headers:headers(token),signal,timeout:45000})).data,
   create: async (token: string, orgId: string, draft: PostDraft) => {
     const values = {caption:draft.caption,type:draft.type,audience:draft.audience};
+    if(draft.studio){
+      const info=await connectApi.info();
+      const studio=draft.studio;
+      if(draft.type!=='reel'||!studioBackendReady(info)||!info.studioDurations?.includes(studio.seconds))throw new ApiError('Studio reels require the Phase 4D backend and a supported duration.',409);
+      const form=new FormData();
+      form.append('caption',draft.caption);form.append('audience',draft.audience);
+      form.append('seconds',String(studio.seconds));form.append('motion',studio.motion);
+      if(process.env.EXPO_OS==='web'){
+        const file=studio.image.file||await (await fetch(studio.image.uri)).blob();
+        if(file.size>4*1024*1024)throw new ApiError('Artwork exceeds 4 MB.',413);
+        form.append('image',file,studio.image.name);
+      }else form.append('image',{uri:studio.image.uri,name:studio.image.name,type:studio.image.mimeType} as unknown as Blob);
+      return (await api.post<{post:Post}>(orgPath(orgId)+'/posts/studio-reel',form,{headers:process.env.EXPO_OS==='web'?headers(token):{...headers(token),'Content-Type':'multipart/form-data'},timeout:120000,onUploadProgress:({loaded,total})=>draft.onUploadProgress?.(total?Math.min(100,Math.round(loaded/total*100)):null)})).data.post;
+    }
     if(draft.video){
       // Phase 3 accepted videos without measured metadata. Reject stale server
       // before publishing rather than creating a post with no cover/duration.

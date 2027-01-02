@@ -19,7 +19,7 @@ import {GIPHY_MARK,type OnlineGif} from './online-gifs';
 import {addLayer,commit,deleteLayer,initialHistory,layerName,moveLayer,redo,resizeLayer,MIN_LAYER_SCALE,MAX_LAYER_SCALE,startTransform,transformLayer,undo,updateLayer,type Layer,type MovableLayer,type Transform} from './editor-model';
 
 export interface CanvasExportResult {imageUri:string;caption:string}
-interface Props {visible:boolean;mode:'post'|'comment';onClose:()=>void;onComplete:(result:CanvasExportResult)=>Promise<void>|void}
+interface Props {visible:boolean;mode:'post'|'comment'|'reel';onClose:()=>void;onComplete:(result:CanvasExportResult)=>Promise<void>|void}
 type Tool='select'|'draw'|'text'|'sticker'|'gif'|'shape';
 type Icon=React.ComponentProps<typeof Ionicons>['name'];
 const tools:{id:Tool;label:string;icon:Icon}[]=[{id:'select',label:'Select',icon:'hand-left-outline'},{id:'draw',label:'Draw',icon:'brush-outline'},{id:'text',label:'Text',icon:'text-outline'},{id:'sticker',label:'Stickers',icon:'happy-outline'},{id:'gif',label:'GIFs',icon:'film-outline'},{id:'shape',label:'Shapes',icon:'shapes-outline'}];
@@ -38,9 +38,9 @@ function DrawOverlay({color,width,onDraw,disabled}:{color:string;width:number;on
 }
 export function CanvasStudio({visible,mode,onClose,onComplete}:Props){
   const size=useWindowDimensions();
-  const canvasWidth=Math.floor(Math.min(size.width-24,420));
+  const canvasWidth=Math.floor(Math.min(size.width-24,mode==='reel'?236:420));
   // Keep the same composition size while the keyboard is open; controls alone scroll.
-  const canvasHeight=Math.round(canvasWidth*1.1);
+  const canvasHeight=Math.round(canvasWidth*(mode==='reel'?16/9:1.1));
   const canvasRef=useRef<React.ElementRef<typeof View>>(null);
   const nextId=useRef(0);
   const [history,setHistory]=useState(initialHistory),[selectedId,setSelectedId]=useState<string>(),[tool,setTool]=useState<Tool>('select');
@@ -91,6 +91,7 @@ export function CanvasStudio({visible,mode,onClose,onComplete}:Props){
   };
   const exportCanvas=async()=>{
     if(exporting)return;
+    if(mode==='reel'&&!doc.baseImage&&!doc.layers.length){setError('Add a photo or artwork first.');return;}
     setError('');setExporting(true);
     try{
       await new Promise(resolve=>setTimeout(resolve,80));
@@ -107,7 +108,7 @@ export function CanvasStudio({visible,mode,onClose,onComplete}:Props){
       <SafeAreaView style={styles.root}>
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close studio" onPress={requestClose} disabled={exporting} style={styles.iconButton}><Ionicons name="close" size={25} color="white"/></Pressable>
-          <Text style={styles.title}>{mode==='post'?'Meme Studio':'Edit comment image'}</Text>
+          <Text style={styles.title}>{mode==='reel'?'Reel Studio':mode==='post'?'Meme Studio':'Edit comment image'}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Attach artwork" accessibilityState={{disabled:exporting}} disabled={exporting} onPress={()=>void exportCanvas()} style={styles.attach}>{exporting?<ActivityIndicator color="#102C25"/>:<Text style={styles.attachText}>Attach</Text>}</Pressable>
         </View>
         <View style={styles.topRow}><Control label="Gallery photo" icon="image-outline" disabled={exporting} onPress={()=>void pickImage(false)}/><Control label="Undo" icon="arrow-undo-outline" disabled={exporting||!history.past.length} onPress={()=>setHistory(undo)}/><Control label="Redo" icon="arrow-redo-outline" disabled={exporting||!history.future.length} onPress={()=>setHistory(redo)}/></View>
@@ -132,7 +133,7 @@ export function CanvasStudio({visible,mode,onClose,onComplete}:Props){
           {tool==='gif'?<>
             <View style={styles.row}>{GIF_STICKERS.map(gif=><Pressable accessibilityRole="button" accessibilityLabel={'Add GIF '+gif.label} key={gif.id} style={styles.gifTile} onPress={()=>addGif(gif.id)}><Image source={gif.source} autoplay contentFit="contain" style={styles.gifPreview}/><Text style={styles.controlText}>{gif.label}</Text></Pressable>)}</View>
             <Control label="Import GIF file" icon="folder-open-outline" onPress={()=>void pickGif()}/>
-            <Text style={styles.muted}>GIFs animate while editing. A photo captures one frame; animated reel export is a later milestone.</Text>
+            <Text style={styles.muted}>GIFs animate while editing. The exported artwork captures one frame; reel motion is applied to the whole artwork.</Text>
             <OnlineGifSearch onSelect={addOnlineGif}/>
           </>:null}
           {tool==='shape'?<View style={styles.row}>{(['rect','circle','arrow'] as const).map(shape=><Control key={shape} label={shape==='rect'?'Rectangle':shape==='circle'?'Circle':'Arrow'} icon={shape==='rect'?'square-outline':shape==='circle'?'ellipse-outline':'arrow-forward'} onPress={()=>{add({id:id(),type:'shape',shape,color,transform:offset()});setTool('select');}}/>)}</View>:null}
