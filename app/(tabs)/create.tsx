@@ -3,29 +3,38 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router,useLocalSearchParams } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { VideoCoverPicker } from '../../src/components/connect/video-cover-picker';
 import { DraftVideoPreview } from '../../src/components/connect/draft-video-preview';
 import { CanvasStudio } from '../../src/components/canvas/CanvasStudio';
 import { useActiveMembership, useSession } from '../../src/connect/session-store';
 import { useCreatePost } from '../../src/connect/queries';
 import { Audience, Membership, PhotoDraft, PostType, VideoDraft } from '../../src/connect/types';
-import { displayError } from '../../src/connect/api';
+import { API_BASE_URL,connectApi,displayError,reelsBackendReady,reelsBackendWarning } from '../../src/connect/api';
 import { formatMediaSize,formatVideoDuration } from '../../src/connect/media';
 import { audienceChoices } from '../../src/connect/audience';
 import { colors,font,radius,space } from '../../src/connect/theme';
 import { Button, Chip, InlineError } from '../../src/components/connect/ui';
-const options:{type:PostType;label:string;icon:React.ComponentProps<typeof MaterialIcons>['name']}[]=[{type:'text',label:'Update',icon:'notes'},{type:'photo',label:'Photo',icon:'photo-library'},{type:'achievement',label:'Win',icon:'emoji-events'},{type:'event',label:'Memory',icon:'event'},{type:'video',label:'Video',icon:'videocam'}];
+const options:{type:PostType;label:string;icon:React.ComponentProps<typeof MaterialIcons>['name']}[]=[{type:'text',label:'Update',icon:'notes'},{type:'photo',label:'Photo',icon:'photo-library'},{type:'achievement',label:'Win',icon:'emoji-events'},{type:'event',label:'Memory',icon:'event'},{type:'video',label:'Video',icon:'videocam'},{type:'reel',label:'Reel',icon:'movie'}];
 export default function CreateScreen(){
   const membership=useActiveMembership(),epoch=useSession(s=>s.epoch);
   return membership?<CreateDraft key={membership.id+':'+epoch} membership={membership}/>:null;
 }
 function CreateDraft({membership}:{membership:Membership}){
   const mutation=useCreatePost();
+  const {mode}=useLocalSearchParams<{mode?:string}>();
+  const info=useQuery({queryKey:['connect-info',API_BASE_URL],queryFn:({signal})=>connectApi.info(signal),retry:false});
   const [audience,setAudience]=useState<Audience>('organization');
   const audiences=audienceChoices(membership);
   const selected=audiences.find(value=>value.value===audience);
   const [caption,setCaption]=useState(''),[type,setType]=useState<PostType>('text'),[photo,setPhoto]=useState<PhotoDraft>(),[video,setVideo]=useState<VideoDraft>(),[progress,setProgress]=useState<number|null>(null),[studio,setStudio]=useState(false),[coverPicker,setCoverPicker]=useState(false),[error,setError]=useState('');
+  const isReel=type==='reel',videoType=type==='video'||isReel;
+  const limits=info.data?.reelLimits??{minMs:3000,maxMs:60000};
+  const reelRange=limits.minMs/1000+'–'+limits.maxMs/1000+' seconds';
+  useEffect(()=>{
+    if(mode==='reel'&&!mutation.isPending){setType('reel');setPhoto(undefined);setCoverPicker(false);router.setParams({mode:''});}
+  },[mode,mutation.isPending]);
   const videoUri=video?.uri;
   const updateVideoDuration=useCallback((uri:string,durationMs:number)=>{
     setVideo(current=>current&&current.uri===uri&&current.durationMs!==durationMs?{...current,durationMs}:current);
@@ -42,7 +51,7 @@ function CreateDraft({membership}:{membership:Membership}){
       if(!['image/jpeg','image/png','image/webp'].includes(mimeType)){setError('Choose a JPEG, PNG or WebP photo.');return;}
       setVideo(undefined);
       setPhoto({uri:a.uri,name:a.fileName||'photo.jpg',mimeType,file:a.file});
-      if(type==='text'||type==='meme'||type==='video')setType('photo');
+      if(type==='text'||type==='meme'||videoType)setType('photo');
     }catch(e){setError(displayError(e));}
   };
   const chooseVideo=async()=>{
@@ -55,32 +64,35 @@ function CreateDraft({membership}:{membership:Membership}){
       if(a.fileSize&&a.fileSize>10*1024*1024){releaseRejected();setError('Choose an MP4 video under 10 MB.');return;}
       if(a.mimeType&&a.mimeType!=='video/mp4'){releaseRejected();setError('Choose an MP4 video. Other formats are not supported yet.');return;}
       setVideo({uri:a.uri,name:a.fileName||'clip.mp4',mimeType:'video/mp4',file:a.file,bytes:a.fileSize,durationMs:a.duration&&Number.isFinite(a.duration)?a.duration*(process.env.EXPO_OS==='web'?1000:1):undefined});
-      setPhoto(undefined);setType('video');
+      setPhoto(undefined);setType(isReel?'reel':'video');
     }catch(e){setError(displayError(e));}
   };
   const selectType=(next:PostType)=>{
     setType(next);
-    if(next==='video')setPhoto(undefined);
-    else setVideo(undefined);
+    if(next==='video'||next==='reel')setPhoto(undefined);
+    else {setVideo(undefined);setCoverPicker(false);}
     if(next==='text')setPhoto(undefined);
   };
   const publish=async()=>{
     setError('');
     if(!caption.trim()&&!photo&&!video){setError('Write something or attach media.');return;}
-    if(type==='video'&&!video){setError('Attach an MP4 video to continue.');return;}
+    if(videoType&&!video){setError('Attach an MP4 video to continue.');return;}
     if((type==='photo'||type==='meme')&&!photo){setError('Attach a photo to continue.');return;}
+    if(isReel&&info.data&&!reelsBackendReady(info.data)){setError(reelsBackendWarning);return;}
     if(!selected){setError('Choose an available audience.');return;}
     if(type==='announcement'&&membership.role!=='admin'){setError('Only organization admins can publish announcements.');return;}
     try{
       setProgress(null);
       await mutation.mutateAsync({caption:caption.trim(),type,audience,photo,video,onUploadProgress:setProgress});
-      setCaption('');setPhoto(undefined);setVideo(undefined);setType('text');setAudience('organization');router.navigate('/(tabs)');
+      setCaption('');setPhoto(undefined);setVideo(undefined);setType('text');setAudience('organization');setCoverPicker(false);router.navigate(isReel?'/(tabs)/reels':'/(tabs)');
     }catch(e){setError(displayError(e));}finally{setProgress(null);}
   };
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-    <View style={styles.audience}><MaterialIcons name="lock-outline" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Sharing with {membership.organization.name}</Text><Text style={styles.muted}>Choose who can view your post.</Text></View></View>
+    <View style={styles.audience}><MaterialIcons name="lock-outline" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Sharing with {membership.organization.name}</Text><Text style={styles.muted}>Choose who can view your content.</Text></View></View>
     <View style={styles.audiencePanel}><Text style={styles.heading}>Audience</Text>{audiences.map(choice=><Pressable key={choice.value} accessibilityRole="radio" accessibilityLabel={choice.title} accessibilityState={{checked:audience===choice.value,disabled:mutation.isPending}} disabled={mutation.isPending} onPress={()=>setAudience(choice.value)} style={[styles.audienceChoice,audience===choice.value&&styles.selected]}><MaterialIcons name={choice.value==='organization'?'groups':choice.value==='cohort'?'school':'workspaces'} size={24} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>{choice.title}</Text><Text style={styles.muted}>{choice.detail}</Text></View><MaterialIcons name={audience===choice.value?'radio-button-checked':'radio-button-unchecked'} size={22} color={audience===choice.value?colors.primary:colors.muted}/></Pressable>)}</View>
     <Text style={styles.heading}>Post type</Text><View style={styles.types}>{options.map(o=><Pressable accessibilityRole="button" accessibilityState={{selected:type===o.type}} key={o.type} disabled={mutation.isPending} onPress={()=>selectType(o.type)} style={[styles.type,type===o.type&&styles.selected]}><MaterialIcons name={o.icon} size={22} color={type===o.type?colors.primary:colors.muted}/><Text style={styles.typeText}>{o.label}</Text></Pressable>)}</View>
+    {isReel?<View style={styles.audience}><MaterialIcons name="movie" size={26} color={colors.primary}/><View style={{flex:1,gap:space.xs}}><Text style={styles.heading}>Short video · {reelRange}</Text><Text style={styles.muted}>MP4 up to 10 MB. Portrait clips work best; only your chosen audience can watch.</Text></View></View>:null}
+    {isReel&&info.data&&!reelsBackendReady(info.data)?<InlineError message={reelsBackendWarning}/>:null}
     {membership.role==='admin'?<Pressable accessibilityRole="button" accessibilityLabel="Announcement (admin only)" accessibilityState={{selected:type==='announcement'}} disabled={mutation.isPending} onPress={()=>selectType('announcement')} style={[styles.adminOption,type==='announcement'&&styles.selected]}><MaterialIcons name="campaign" size={23} color={colors.primary}/><View style={{flex:1}}><Text style={styles.heading}>Announcement</Text><Text style={styles.muted}>Organization admin only</Text></View>{type==='announcement'?<MaterialIcons name="check-circle" size={20} color={colors.primary}/>:null}</Pressable>:null}
     {type==='meme'?<Chip label="Meme Studio artwork"/>:null}
     <View style={styles.field}><TextInput accessibilityLabel="Post caption" multiline editable={!mutation.isPending} maxLength={1000} value={caption} onChangeText={setCaption} placeholder="What would you like to share?" placeholderTextColor={colors.muted} style={styles.caption}/><Text style={styles.counter}>{caption.length}/1000</Text></View>
@@ -89,13 +101,14 @@ function CreateDraft({membership}:{membership:Membership}){
       <MaterialIcons name="video-file" size={36} color={colors.primary}/>
       <View style={{flex:1,gap:space.xs}}><Text numberOfLines={2} style={styles.heading}>{video.name}</Text>
       <Text style={styles.muted}>MP4{video.bytes?' · '+formatMediaSize(video.bytes):''}{video.durationMs?' · '+Math.max(1,Math.round(video.durationMs/1000))+' s':''} · Private upload</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Remove video" disabled={mutation.isPending} onPress={()=>{setVideo(undefined);setType('text');}}><MaterialIcons name="close" size={24} color={colors.muted}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Remove video" disabled={mutation.isPending} onPress={()=>{setVideo(undefined);setCoverPicker(false);}}><MaterialIcons name="close" size={24} color={colors.muted}/></Pressable>
     </View>:null}
     {video&&!coverPicker?<DraftVideoPreview key={video.uri+':'+String(video.coverMs)} video={video} onDuration={updateVideoDuration}/>:null}
     {video?<Pressable accessibilityRole="button" accessibilityLabel="Choose cover" onPress={()=>setCoverPicker(true)} disabled={mutation.isPending} style={styles.tool}><MaterialIcons name="image" size={22} color={colors.primary}/><Text style={styles.toolText}>Choose cover · {video.coverMs===undefined?'Automatic':formatVideoDuration(video.coverMs)}</Text></Pressable>:null}
     {video&&coverPicker?<VideoCoverPicker key={video.uri} video={video} onClose={()=>setCoverPicker(false)} onSelect={coverMs=>{setVideo(current=>current?{...current,coverMs}:current);setCoverPicker(false);}}/>:null}
-    <View style={styles.tools}><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>void choosePhoto()} style={styles.tool}><MaterialIcons name="add-photo-alternate" size={25} color={colors.primary}/><Text style={styles.toolText}>Add photo</Text></Pressable><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>setStudio(true)} style={styles.tool}><MaterialIcons name="draw" size={25} color={colors.primary}/><Text style={styles.toolText}>Meme Studio</Text></Pressable></View>
+    {!isReel?<View style={styles.tools}><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>void choosePhoto()} style={styles.tool}><MaterialIcons name="add-photo-alternate" size={25} color={colors.primary}/><Text style={styles.toolText}>Add photo</Text></Pressable><Pressable accessibilityRole="button" disabled={mutation.isPending} onPress={()=>setStudio(true)} style={styles.tool}><MaterialIcons name="draw" size={25} color={colors.primary}/><Text style={styles.toolText}>Meme Studio</Text></Pressable></View>:null}
     <Pressable accessibilityRole="button" accessibilityLabel="Attach MP4 video" disabled={mutation.isPending} onPress={()=>void chooseVideo()} style={styles.tool}><MaterialIcons name="video-library" size={25} color={colors.primary}/><Text style={styles.toolText}>Attach MP4 video</Text></Pressable>
+    {isReel&&video?.durationMs&&(video.durationMs<limits.minMs||video.durationMs>limits.maxMs)?<InlineError message={'Estimated duration is outside '+reelRange+'. Choose another clip; the server validates the actual duration.'}/>:null}
     <Text style={styles.muted}>Share only media you have permission to share. Photos up to 4 MB; MP4 videos up to 10 MB.</Text>
     {mutation.isPending&&video?<View style={styles.uploadProgress}><Text accessibilityLiveRegion="polite" style={styles.heading}>{progress===null?'Uploading video…':progress===100?'Generating video cover…':'Uploading video · '+progress+'%'}</Text>{progress!==null?<View style={styles.progressTrack}><View style={[styles.progressFill,{width:progress+'%'}]}/></View>:null}</View>:null}
     {error?<InlineError message={error}/>:null}
